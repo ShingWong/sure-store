@@ -1,0 +1,574 @@
+schema: 1
+part: sure-store
+title: sure-store storage contract invariants
+owner: sure-store
+license: MIT
+spec_version: 0.1.0
+updated: 2026-11-30
+status: specified
+brain: sure-store
+contract:
+  path: contracts/engines.json
+  version: 0.3.0
+fixtures:
+  path: verification/fixtures
+  format_version: 1
+  spec_version: 0.3.0
+summary: >
+  The enforceable claims behind the engine-agnostic storage contract: measured
+  dialect facts, one machine source, fail-closed unknown capabilities, fixtures
+  as the contract, deterministic and injection-safe rendering, no consumer
+  schemas, MIT inbound and outbound, explicit versioning, reproducible live
+  probes, and a generic components catalog.
+
+invariants:
+  - id: SURE-STORE-001
+    title: Every dialect fact is measured
+    statement: >
+      Every dialect fact in contracts/engines.json is traceable to a reproducible
+      probe or recorded measurement that names engine, version, setup and raw
+      output. No fact is written from memory.
+    type: process
+    enforcement:
+      - run a probe under verification/live/ before changing a fact
+      - record raw output in the commit message or a tracked artifact
+      - review spec/02 and the contract in the same change set
+    evidence:
+      - path: verification/live/README.md
+        kind: probe-index
+      - path: verification/live/sqlite.mjs
+        kind: probe
+      - path: verification/live/turso.mjs
+        kind: probe
+      - path: verification/live/postgres.sql
+        kind: probe
+      - path: spec/02-engine-matrix.md
+        kind: measurement-record
+    status: specified
+    failure: >
+      A fact without a probe is not mergeable; CI does not yet detect an unprobed
+      fact (OPEN-SURE-STORE-001).
+
+  - id: SURE-STORE-002
+    title: The contract is the single source of truth
+    statement: >
+      contracts/engines.json is the only normative source of dialect facts. Every
+      renderer derives from it and contains no engine-specific literal that the
+      contract does not carry.
+    type: integrity
+    enforcement:
+      - renderers receive EngineContract/EngineMap values rather than vendor branches
+      - exact render fixtures pin the derived output
+      - review rejects a new dialect literal in code
+    evidence:
+      - path: contracts/engines.json
+        kind: contract
+      - path: impl/ts/render.ts
+        kind: renderer
+      - path: verification/fixtures/render.json
+        kind: fixture
+      - path: verification/run-ts.mjs
+        kind: test
+    status: specified
+    failure: >
+      A hard-coded dialect literal is a review defect; no drift check exists for
+      the prose matrix or the renderer's core-sync/expr fragments
+      (OPEN-SURE-STORE-007).
+
+  - id: SURE-STORE-003
+    title: Unknown engine or binding fails closed
+    statement: >
+      An engine absent from engines, or a binding absent from bindings, fails
+      closed with a refusal. There is no default dialect and no silent fallback.
+    type: safety
+    enforcement:
+      - getEngine throws on an unknown engine
+      - the behaviour runner rejects an undeclared --driver binding before any case
+      - the driver refuses a contract that no longer describes its binding
+    evidence:
+      - path: verification/fixtures/render.json
+        kind: negative-fixture
+        case: failClosed
+      - path: verification/run-ts.mjs
+        kind: test
+        block: fail closed
+      - path: test/driver-hook.test.mjs
+        kind: test
+    status: hardened
+    failure: >
+      Refuses. The stable codes SURE_STORE_UNKNOWN_ENGINE /
+      SURE_STORE_UNKNOWN_BINDING are specified in SURE-STORE-016 but not yet
+      implemented.
+
+  - id: SURE-STORE-004
+    title: Undeclared capabilities and paths fail closed
+    statement: >
+      An undeclared capability, config, type, contract path or token fails closed.
+      Undefined is never read as a falsey decision; there is no guessed SQL and
+      no empty-string default.
+    type: safety
+    enforcement:
+      - the resolver throws on an unresolved path or token
+      - ftsConfig refuses a config absent from fts.configs
+      - canonicalType refuses an unmapped type
+      - introspection refuses an engine without the requested section
+    evidence:
+      - path: verification/run-behaviour.mjs
+        kind: test
+        block: --self-check
+      - path: test/fixture-format.test.mjs
+        kind: test
+      - path: verification/fixtures/render.json
+        kind: fixture
+      - path: verification/fixtures/types.json
+        kind: fixture
+    status: tested
+    failure: >
+      SURE_STORE_UNDECLARED_FACT / SURE_STORE_UNDECLARED_CONFIG /
+      SURE_STORE_UNMAPPED_TYPE. Known fail-open defaults remain in
+      impl/ts/render.ts and impl/ts/introspect.ts (OPEN-SURE-STORE-004).
+
+  - id: SURE-STORE-005
+    title: The fixtures are the contract
+    statement: >
+      The language-neutral fixtures are the contract. A renderer or runner is
+      correct only when it satisfies every fixture applicable to it exactly, and
+      the format is proven implementable in more than one language.
+    type: compat
+    enforcement:
+      - exact-match render and behaviour runners
+      - fixture-format validation before any run
+      - a second-language runner in CI
+    evidence:
+      - path: verification/run-ts.mjs
+        kind: test
+      - path: verification/run-behaviour.mjs
+        kind: test
+      - path: verification/python/run_fixtures.py
+        kind: test
+      - path: verification/validate-fixtures.mjs
+        kind: gate
+      - path: test/package.test.mjs
+        kind: test
+    status: hardened
+    failure: >
+      A renderer that disagrees with a fixture is incorrect, regardless of
+      documentation; a format the runner does not implement is refused.
+
+  - id: SURE-STORE-006
+    title: Rendering is deterministic
+    statement: >
+      Identical contract plus identical inputs produces byte-identical SQL and
+      parameter order. Output does not depend on clock, randomness, environment,
+      object key order or locale.
+    type: determinism
+    enforcement:
+      - pure functions over the contract
+      - exact SQL strings in the render fixtures
+      - fixed parameter order
+    evidence:
+      - path: verification/fixtures/render.json
+        kind: fixture
+      - path: verification/run-ts.mjs
+        kind: test
+      - path: verification/fixtures/introspect.json
+        kind: fixture
+    status: tested
+    failure: >
+      Output drift is a fixture failure. No repeat/property test exists, and
+      localeCompare table sorting may vary by locale (OPEN-SURE-STORE-012).
+
+  - id: SURE-STORE-007
+    title: Rendering is injection-safe at an explicit boundary
+    statement: >
+      Values are always bound, never interpolated. Identifiers that cannot be
+      bound are quoted through identifierQuote. The caller supplies trusted
+      schema identifiers; the renderer never accepts an untrusted value as an
+      identifier. Placeholders are composed, never rewritten.
+    type: security
+    enforcement:
+      - bound values in renderSearch; no textual question-mark to dollar rewrite
+      - identifier quoting and quote doubling in renderIntrospection
+      - identifier round-trip fixture
+    evidence:
+      - path: verification/fixtures/stmt-shape.json
+        kind: fixture
+        case: identifier-quote-round-trip
+      - path: verification/fixtures/render.json
+        kind: fixture
+        block: placeholder
+      - path: impl/ts/introspect.ts
+        kind: renderer
+        symbol: quoteIdent
+      - path: spec/02-engine-matrix.md
+        kind: safety-record
+    status: specified
+    failure: >
+      SURE_STORE_INVALID_IDENTIFIER. Current renderFtsDdl/renderSearch concatenate
+      identifiers and have no negative injection test
+      (OPEN-SURE-STORE-006).
+
+  - id: SURE-STORE-008
+    title: No consumer schema or proprietary code
+    statement: >
+      The repository contains no consumer database schema, migration or
+      proprietary consumer code. Illustrative fixture names are not normative for
+      any consumer.
+    type: licensing
+    enforcement:
+      - repository inventory and review
+      - contribution rule in AGENTS.md
+      - no schema DSL by design
+    evidence:
+      - path: AGENTS.md
+        kind: policy
+      - path: README.md
+        kind: policy
+      - path: spec/04-open-questions.md
+        kind: decision-record
+    status: specified
+    failure: >
+      A consumer schema or proprietary code is refused in review. No automated
+      no-schema check exists; fixture examples use message-shaped names
+      (OPEN-SURE-STORE-008).
+
+  - id: SURE-STORE-009
+    title: License is MIT inbound and outbound
+    statement: >
+      Outbound is MIT only. Inbound dependencies and contributions must be
+      MIT-compatible. Copyleft consumers may consume but may not contribute code
+      without relicensing it.
+    type: licensing
+    enforcement:
+      - MIT LICENSE and package manifests
+      - contribution rule in AGENTS.md
+      - review of every dependency and contributed file
+    evidence:
+      - path: LICENSE
+        kind: license
+      - path: package.json
+        kind: manifest
+      - path: drivers/node-sqlite/package.json
+        kind: manifest
+      - path: README.md
+        kind: policy
+    status: specified
+    failure: >
+      A non-MIT-compatible dependency or contribution is refused. There is no
+      automated inbound license scan and no third-party notices file
+      (OPEN-SURE-STORE-009). The shared CI SPDX header was fixed to MIT during
+      hub review.
+
+  - id: SURE-STORE-010
+    title: Contract and fixture versioning are explicit
+    statement: >
+      Contract and fixture versions are explicit. A breaking fact change bumps
+      specVersion, updates the schema and fixtures, and is deprecated for one
+      MINOR before removal.
+    type: compat
+    enforcement:
+      - engines.schema.json requires a semver specVersion
+      - fixtures must equal the contract specVersion
+      - formatVersion is refused when unimplemented
+    evidence:
+      - path: contracts/engines.schema.json
+        kind: schema
+      - path: verification/validate-fixtures.mjs
+        kind: gate
+      - path: test/fixture-format.test.mjs
+        kind: test
+      - path: README.md
+        kind: stability-bar
+    status: specified
+    failure: >
+      SURE_STORE_CONTRACT_VERSION_MISMATCH. No deprecation field or
+      breaking-change detector exists yet (OPEN-SURE-STORE-005).
+
+  - id: SURE-STORE-011
+    title: The components catalog is generic and MIT
+    statement: >
+      components/ holds only generic, field-agnostic, MIT definitions. Product
+      screens, domain fields, wording, data and proprietary code stay in product
+      repositories.
+    type: licensing
+    enforcement:
+      - document-part validation and published-block checks
+      - catalog replay and golden drift gate
+      - review against the components README rules
+    evidence:
+      - path: components/README.md
+        kind: policy
+      - path: verification/components/validate.mjs
+        kind: gate
+      - path: test/components.test.mjs
+        kind: test
+      - path: verification/coverage.mjs
+        kind: gate
+    status: tested
+    failure: >
+      A product screen, domain field or proprietary block is refused. The
+      coverage matrix names consumer catalog entries and the transcribed catalog
+      versions drift (OPEN-SURE-STORE-010).
+
+  - id: SURE-STORE-012
+    title: Live probes are reproducible
+    statement: >
+      Every live probe records engine name and version, setup and raw output in a
+      tracked artifact or commit message. A probe that cannot run reports SKIP
+      with a reason, never PASS.
+    type: process
+    enforcement:
+      - probe source under verification/live/
+      - version and setup recorded in spec/02 or a probe header
+      - skip-with-reason in the behaviour runner
+    evidence:
+      - path: verification/live/README.md
+        kind: probe-index
+      - path: spec/02-engine-matrix.md
+        kind: measurement-record
+      - path: verification/run-behaviour.mjs
+        kind: runner
+    status: specified
+    failure: >
+      An unreproducible fact is not mergeable. Probes are not in CI and raw output
+      is not tracked (OPEN-SURE-STORE-001); the Postgres probe is stale
+      (OPEN-SURE-STORE-003).
+
+  - id: SURE-STORE-013
+    title: Binding facts are separate from engine facts
+    statement: >
+      params and result are binding facts under bindings.<binding>, never engine
+      facts. Fixtures scope them, and an engine entry must not declare them.
+    type: integrity
+    enforcement:
+      - bindings section in the contract
+      - fixture scope engine vs binding
+      - check.fields is refused on an engine-scoped case
+      - driver reads its own binding entry
+    evidence:
+      - path: contracts/engines.json
+        kind: contract
+      - path: verification/fixtures/README.md
+        kind: format
+      - path: verification/validate-fixtures.mjs
+        kind: gate
+      - path: drivers/node-sqlite/test/conformance.test.mjs
+        kind: test
+    status: hardened
+    failure: >
+      A binding fact read off an engine entry is a category error and fails the
+      fixture-format gate or the resolver.
+
+  - id: SURE-STORE-014
+    title: Fixture format versions are refused when unimplemented
+    statement: >
+      A runner refuses a fixture formatVersion it does not implement. Version 1 is
+      frozen; additive optional changes stay within 1, and anything a v1 runner
+      would misread bumps the version.
+    type: compat
+    enforcement:
+      - validator refuses formatVersion other than 1
+      - unknown top-level keys fail the gate
+      - negative tests exercise each rule
+    evidence:
+      - path: verification/validate-fixtures.mjs
+        kind: gate
+      - path: test/fixture-format.test.mjs
+        kind: test
+    status: hardened
+    failure: SURE_STORE_UNSUPPORTED_FIXTURE_FORMAT
+
+  - id: SURE-STORE-015
+    title: The package ships the contract and fixtures
+    statement: >
+      The published package ships contracts/engines.json, verification/fixtures,
+      docs and a compiled entry, so a consumer can verify the contract from the
+      installed artifact.
+    type: compat
+    enforcement:
+      - package files list includes dist, contracts, docs, components and fixtures
+      - package test asserts the compiled entry and shipped contract
+      - publish workflow checks exports resolve
+    evidence:
+      - path: package.json
+        kind: manifest
+      - path: test/package.test.mjs
+        kind: test
+      - path: .github/workflows/publish.yml
+        kind: gate
+    status: hardened
+    failure: >
+      An install that cannot load the contract or the fixtures is a packaging
+      defect, not a consumer error.
+
+  - id: SURE-STORE-016
+    title: Refusals carry stable error codes
+    statement: >
+      Every refusal carries a stable machine-readable code plus a human message.
+      A refusal is never an uncaught TypeError, an empty string or a silently
+      skipped case.
+    type: safety
+    enforcement:
+      - runtime errors from getEngine, ftsConfig, canonicalType and introspection
+      - negative fixtures assert the refusal and its reason
+    evidence:
+      - path: impl/ts/render.ts
+        kind: renderer
+      - path: impl/ts/introspect.ts
+        kind: renderer
+      - path: impl/ts/canonical.ts
+        kind: renderer
+      - path: verification/fixtures/render.json
+        kind: negative-fixture
+    status: specified
+    failure: >
+      Stable SURE_STORE_* codes are specified but not implemented; current
+      messages are prose (OPEN-SURE-STORE-014).
+
+  - id: SURE-STORE-017
+    title: A skip is never a pass
+    statement: >
+      A verification runner reports a non-run as SKIPPED with a reason. SKIP is
+      never counted as PASS, and a required-engine CI run fails when a driver or
+      server is absent.
+    type: process
+    enforcement:
+      - separate pass/skip/fail counters
+      - --require-all turns a missing driver into a failure
+      - CI behaviour job runs every engine
+    evidence:
+      - path: verification/run-behaviour.mjs
+        kind: runner
+      - path: .github/workflows/ci.yml
+        kind: gate
+      - path: verification/python/run_fixtures.py
+        kind: runner
+    status: tested
+    failure: >
+      A missing engine is reported as SKIPPED, and a required run exits non-zero;
+      it never appears as green.
+
+  - id: SURE-STORE-018
+    title: Component fixtures are synthetic
+    statement: >
+      components/fixtures/*.golden.json are synthetic: seeded, labelled
+      synthetic, invented names, round amounts, future dates, and no real
+      identifiers or product data.
+    type: security
+    enforcement:
+      - synthetic policy checks
+      - golden replay
+      - negative tests for each provenance rule
+    evidence:
+      - path: verification/components/synthetic.mjs
+        kind: gate
+      - path: test/components.test.mjs
+        kind: test
+      - path: verification/run-components.mjs
+        kind: gate
+    status: hardened
+    failure: >
+      A non-synthetic fixture, a real-looking identifier, a past date or a
+      non-round amount fails the catalog gate.
+
+open_items:
+  - id: OPEN-SURE-STORE-001
+    question: >
+      Live probes are not in npm run ci or the CI workflow; raw output is not
+      stored and there is no machine mapping from fact to probe.
+    owner: sure-store
+    due: next contract release
+  - id: OPEN-SURE-STORE-002
+    question: >
+      Turso introspection is deliberately undeclared and unmeasured. Record the
+      refusal and the trigger that would add it; do not infer it from sqlite.
+    owner: sure-store
+    due: before any consumer needs it
+  - id: OPEN-SURE-STORE-003
+    question: >
+      verification/live/postgres.sql still shows GENERATED ALWAYS AS IDENTITY and
+      to_tsquery, while the contract declares BY DEFAULT and plainto_tsquery.
+      Replace or annotate the stale probe and record raw output.
+    owner: sure-store
+    due: next contract release
+  - id: OPEN-SURE-STORE-004
+    question: >
+      Fail-open defaults: ftsConfig returns an empty string without a default,
+      quoteIdent defaults to a double quote, and getEngine checks only presence.
+      Add stable codes and negative tests.
+    owner: sure-store
+    due: next minor
+  - id: OPEN-SURE-STORE-005
+    question: >
+      Version identities diverge: package 0.4.1 ships spec 0.3.0, the driver
+      declares ^0.3.0, and there is no deprecation field or breaking-change
+      detector.
+    owner: sure-store
+    due: next release
+  - id: OPEN-SURE-STORE-006
+    question: >
+      Injection boundary is not enforced for identifiers: renderFtsDdl and
+      renderSearch concatenate caller-supplied names, select and orderBy; only
+      introspection quotes. Define and test the trusted-identifier API.
+    owner: sure-store
+    due: before 1.0
+  - id: OPEN-SURE-STORE-007
+    question: >
+      Single-source gaps: render.ts hard-codes the core-sync SQL and the FTS
+      coalesce expression; spec/02 duplicates the contract matrix with no drift
+      check.
+    owner: sure-store
+    due: next minor
+  - id: OPEN-SURE-STORE-008
+    question: >
+      No automated check that the repository holds no consumer schema; fixture
+      inputs use message-shaped names and the coverage matrix names consumer
+      catalog entries. State the illustrative-name rule.
+    owner: sure-store
+    due: before 1.0
+  - id: OPEN-SURE-STORE-009
+    question: >
+      Licensing: there is no inbound license scan and no third-party notices.
+      (The shared CI SPDX header was fixed to MIT during hub review.)
+    owner: sure-store
+    due: before next publish
+  - id: OPEN-SURE-STORE-010
+    question: >
+      Component catalog versions drift: components/README.md cites sure-factor
+      0.6.2 / sure-ui 0.3.7, while the validator transcribes 0.6.0 / 0.3.6. Pin
+      one published pair.
+    owner: sure-store
+    due: next components release
+  - id: OPEN-SURE-STORE-011
+    question: >
+      Consumer defaults are not in the contract: sure-mail treats an absent engine
+      as sqlite; component consumers assume the sure-factor catalog and sure-ui
+      block sets. Record them in consumer docs.
+    owner: consumers
+    due: per consumer
+  - id: OPEN-SURE-STORE-012
+    question: >
+      Determinism is pinned by exact fixtures but not property-tested;
+      localeCompare table sorting may vary by locale/ICU.
+    owner: sure-store
+    due: next minor
+  - id: OPEN-SURE-STORE-013
+    question: >
+      engines.schema.json allows partial engine entries and its conformance enum
+      omits the Declared level described in spec/README.md.
+    owner: sure-store
+    due: next contract minor
+  - id: OPEN-SURE-STORE-014
+    question: >
+      Refusals have stable prose but no machine-readable codes. Add the
+      SURE_STORE_* taxonomy and assert codes in negative tests.
+    owner: sure-store
+    due: next minor
+  - id: OPEN-SURE-STORE-015
+    question: >
+      This environment had no live Turso driver or Postgres server, so the live
+      probes were not re-run; 31 behavioural cases skipped locally. No new
+      dialect facts were added. Re-run the probes where the engines are available
+      and record the output.
+    owner: sure-store
+    due: before accepting this spec
