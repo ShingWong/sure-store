@@ -56,6 +56,7 @@ const TOP_LEVEL = new Set([
   "ftsSync",
   "ftsTriggers",
   "search",
+  "searchJoin",
   "failClosed",
   "placeholder",
   "ftsConfig",

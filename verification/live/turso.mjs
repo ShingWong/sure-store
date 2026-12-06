@@ -26,16 +26,16 @@ const engine = getEngine(loadContracts(), "turso");
 const dir = mkdtempSync(join(tmpdir(), "sure-store-turso-"));
 const db = new Database(join(dir, "probe.db"), { experimental: ["index_method"] });
 
-db.exec(`CREATE TABLE messages (
-  account INTEGER NOT NULL, folder TEXT NOT NULL, uid INTEGER NOT NULL,
-  subject TEXT, fromaddr TEXT, body_text TEXT, internaldate INTEGER,
-  PRIMARY KEY (account, folder, uid))`);
+db.exec(`CREATE TABLE documents (
+  tenant INTEGER NOT NULL, category TEXT NOT NULL, seq INTEGER NOT NULL,
+  title TEXT, author TEXT, body TEXT, published_at INTEGER,
+  PRIMARY KEY (tenant, category, seq))`);
 
 // 1. the rendered DDL applies — one statement, and it is an INDEX, not a table
 const ddl = renderFtsDdl(engine, {
-  name: "messages_fts",
-  table: "messages",
-  cols: ["subject", "fromaddr", "body_text"],
+  name: "documents_fts",
+  table: "documents",
+  cols: ["title", "author", "body"],
 });
 for (const sql of ddl) db.exec(sql);
 assert.equal(ddl.length, 1);
@@ -44,39 +44,39 @@ assert.equal(ddl.length, 1);
 //    with none emitted
 assert.equal(
   ftsSyncStatements(engine, {
-    name: "messages_fts",
-    table: "messages",
-    cols: ["subject", "fromaddr", "body_text"],
-    idPredicate: "account = ? AND folder = ? AND uid = ?",
+    name: "documents_fts",
+    table: "documents",
+    cols: ["title", "author", "body"],
+    idPredicate: "tenant = ? AND category = ? AND seq = ?",
   }).length,
   0,
   "turso maintains its own index — the core emits no sync statements",
 );
-db.exec(`INSERT INTO messages VALUES
-  (1,'INBOX',7,'Quarterly invoice','billing@example.com','Please find the invoice attached',1700000000)`);
+db.exec(`INSERT INTO documents VALUES
+  (1,'general',7,'Quarterly invoice','billing@example.com','Please find the invoice attached',1700000000)`);
 
 // 3. the rendered search finds it with no explicit sync
 const search = renderSearch(engine, {
-  table: "messages",
-  name: "messages_fts",
-  cols: ["subject", "fromaddr", "body_text"],
-  select: "m.uid, m.folder, m.subject, m.fromaddr, m.internaldate",
-  orderBy: "m.internaldate",
+  table: "documents",
+  name: "documents_fts",
+  cols: ["title", "author", "body"],
+  select: "m.seq, m.category, m.title, m.author, m.published_at",
+  orderBy: "m.published_at",
   terms: ["invoice"],
   limit: 50,
 });
 const rows = db.prepare(search.sql).all(...search.params);
 assert.equal(rows.length, 1, `expected one hit for 'invoice', got ${rows.length}`);
-assert.equal(rows[0].uid, 7);
+assert.equal(rows[0].seq, 7);
 
 // 4. the trap, asserted so it cannot silently regress: the index NAME parses
 //    and returns SILENTLY EMPTY, where the column list works.
 const byName = db
-  .prepare("SELECT uid FROM messages m WHERE fts_match('messages_fts', ?)")
+  .prepare("SELECT seq FROM documents m WHERE fts_match('documents_fts', ?)")
   .all("invoice");
 assert.deepEqual(byName, [], "passing the index name must return silently empty");
 const byCols = db
-  .prepare("SELECT uid FROM messages m WHERE fts_match(subject, fromaddr, body_text, ?)")
+  .prepare("SELECT seq FROM documents m WHERE fts_match(title, author, body, ?)")
   .all("invoice");
 assert.equal(byCols.length, 1, "the column list form must find the row");
 

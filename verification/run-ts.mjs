@@ -81,7 +81,7 @@ for (const name of ENGINES) {
       name: fixtures.ftsDdl.input.name,
       table: fixtures.ftsDdl.input.table,
       cols: fixtures.ftsDdl.input.cols,
-      idPredicate: "account = ? AND folder = ? AND uid = ?",
+      idPredicate: "tenant = ? AND category = ? AND seq = ?",
     }).length,
     fixtures.ftsSync[name],
   );
@@ -101,6 +101,38 @@ for (const name of ENGINES) {
   const rendered = renderSearch(getEngine(engines, name), fixtures.search.input);
   check(`${name} search sql (${fixtures.search.why})`, rendered.sql, fixtures.search[name].sql);
   check(`${name} search params`, rendered.params, fixtures.search[name].params);
+}
+
+console.log("search: join + projection");
+for (const name of ENGINES) {
+  const rendered = renderSearch(getEngine(engines, name), fixtures.searchJoin.input);
+  check(
+    `${name} joined search sql (${fixtures.searchJoin.why})`,
+    rendered.sql,
+    fixtures.searchJoin[name].sql,
+  );
+  check(`${name} joined search params`, rendered.params, fixtures.searchJoin[name].params);
+}
+{
+  const rendered = renderSearch(getEngine(engines, "postgres"), {
+    ...fixtures.searchJoin.input,
+    params: "positional-dollar",
+  });
+  check("postgres joined search composed for positional-dollar", rendered.sql, fixtures.searchJoin.postgresDollar.sql);
+  check("postgres joined search params stay in bind order", rendered.params, fixtures.searchJoin.postgresDollar.params);
+}
+for (const c of fixtures.searchJoin.refuses) {
+  let refused = null;
+  try {
+    renderSearch(getEngine(engines, "sqlite"), {
+      ...fixtures.searchJoin.input,
+      ...(c.filter ? { filters: [c.filter] } : {}),
+      ...(c.join ? { joins: [c.join] } : {}),
+    });
+  } catch (err) {
+    refused = String(err && err.message);
+  }
+  check(`joined search refuses: ${c.why}`, refused !== null, true);
 }
 
 console.log("engine kind");

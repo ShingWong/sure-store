@@ -39,10 +39,10 @@ consumers use none of them.
 
 ```sql
 -- works: the first argument is the column list
-SELECT id FROM messages WHERE fts_match(subject, body, sender, ?);
+SELECT id FROM documents WHERE fts_match(title, body, sender, ?);
 
 -- parses, returns SILENTLY EMPTY
-SELECT id FROM messages WHERE fts_match('messages_fts', ?);
+SELECT id FROM documents WHERE fts_match('documents_fts', ?);
 ```
 
 No error, no rows. Cost one debugging cycle to find.

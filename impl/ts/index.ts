@@ -22,6 +22,8 @@ export type {
   EngineFts,
   FtsMatch,
   FtsDdlOptions,
+  FtsJoin,
+  FtsFilter,
   SearchOptions,
 } from "./render.ts";
 

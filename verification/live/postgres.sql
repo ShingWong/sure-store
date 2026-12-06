@@ -1,6 +1,6 @@
 -- Validate the PROPOSED Postgres dialect, so the contract is measured rather
 -- than asserted. Everything the core would need instead of the SQLite shape.
-DROP TABLE IF EXISTS messages CASCADE;
+DROP TABLE IF EXISTS documents CASCADE;
 DROP TABLE IF EXISTS accounts CASCADE;
 
 -- 1. identity: the SQLite rowid alias replaced
@@ -24,37 +24,37 @@ FROM information_schema.columns
 WHERE table_name = 'accounts' AND column_name = 'host';
 
 -- 4. FTS: a generated tsvector + GIN, instead of an fts5 external-content table
-CREATE TABLE messages (
-  account BIGINT NOT NULL,
-  folder TEXT NOT NULL,
-  uid BIGINT NOT NULL,
-  subject TEXT,
-  fromaddr TEXT,
-  body_text TEXT,
-  internaldate BIGINT,
-  PRIMARY KEY (account, folder, uid)
+CREATE TABLE documents (
+  tenant BIGINT NOT NULL,
+  category TEXT NOT NULL,
+  seq BIGINT NOT NULL,
+  title TEXT,
+  author TEXT,
+  body TEXT,
+  published_at BIGINT,
+  PRIMARY KEY (tenant, category, seq)
 );
-ALTER TABLE messages ADD COLUMN search_vec tsvector
+ALTER TABLE documents ADD COLUMN search_vec tsvector
   GENERATED ALWAYS AS (
     to_tsvector('simple',
-      coalesce(subject,'') || ' ' || coalesce(fromaddr,'') || ' ' || coalesce(body_text,''))
+      coalesce(title,'') || ' ' || coalesce(author,'') || ' ' || coalesce(body,''))
   ) STORED;
-CREATE INDEX messages_search_idx ON messages USING GIN (search_vec);
+CREATE INDEX documents_search_idx ON documents USING GIN (search_vec);
 
-INSERT INTO messages (account, folder, uid, subject, fromaddr, body_text, internaldate)
-VALUES (1,'INBOX',7,'Quarterly invoice','billing@example.com','Please find the invoice attached',1700000000),
-       (1,'INBOX',8,'Renewal notice','billing@example.com','Your subscription renews',1700000001);
+INSERT INTO documents (tenant, category, seq, title, author, body, published_at)
+VALUES (1,'general',7,'Quarterly invoice','billing@example.com','Please find the invoice attached',1700000000),
+       (1,'general',8,'Renewal notice','billing@example.com','Your subscription renews',1700000001);
 
 -- 5. the search: no sync statements needed (the generated column maintains itself)
-SELECT 'search (tsquery &) ->' AS check, uid, subject
-FROM messages
+SELECT 'search (tsquery &) ->' AS check, seq, title
+FROM documents
 WHERE search_vec @@ to_tsquery('simple', 'invoice & attached')
-ORDER BY internaldate DESC;
+ORDER BY published_at DESC;
 
-SELECT 'search (single term) ->' AS check, uid, subject
-FROM messages
+SELECT 'search (single term) ->' AS check, seq, title
+FROM documents
 WHERE search_vec @@ to_tsquery('simple', 'renewal')
-ORDER BY internaldate DESC;
+ORDER BY published_at DESC;
 
 -- 6. the semantic difference, made visible: stemming
 SELECT 'stemming: simple vs english on "renewal"/"renews" ->' AS check,

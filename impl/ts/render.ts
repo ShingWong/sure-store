@@ -276,6 +276,37 @@ function bindOne(template: string, what: string, placeholder: string): string {
   return template.replace("?", placeholder);
 }
 
+/**
+ * A relation appended to a search's FROM clause.
+ *
+ * The contract deliberately carries only SQL fragments: it never learns a
+ * consumer's table or column names, so `renderSearch` stays domain-agnostic.
+ * `on` is column-to-column SQL and carries no bound parameters; values belong
+ * in a filter.
+ */
+export interface FtsJoin {
+  /** `inner` (the default) or `left`. */
+  kind?: "inner" | "left";
+  /** Table or subquery to join. */
+  table: string;
+  /** Alias used by `select`, `filters` and `on`. */
+  alias?: string;
+  /** ON clause, for example `"j.owner_id = m.id"`. */
+  on: string;
+}
+
+/**
+ * A predicate ANDed to the match predicate.
+ *
+ * `sql` uses `?` for each value; `params` supplies them in order. The renderer
+ * composes the binding's placeholder style, so a dollar-style binding receives
+ * `$n` rather than a literal `?`.
+ */
+export interface FtsFilter {
+  sql: string;
+  params?: ReadonlyArray<string | number>;
+}
+
 export interface SearchOptions {
   table: string;
   name: string;
@@ -287,6 +318,13 @@ export interface SearchOptions {
   config?: string;
   /** The binding's parameter style. When set, placeholders are composed for it. */
   params?: string;
+  /**
+   * Relations appended to the FROM clause, in order. The search's own
+   * `searchFrom` stays first, so a caller that passes none is unchanged.
+   */
+  joins?: ReadonlyArray<FtsJoin>;
+  /** Predicates ANDed to the match predicate, in order. */
+  filters?: ReadonlyArray<FtsFilter>;
 }
 
 /** The search statement plus the parameters it binds, in order. */
@@ -302,9 +340,46 @@ export function renderSearch(
   };
   const ph = (n: number): string => (opts.params ? renderPlaceholder(opts.params, n) : "?");
   const predicate = bindOne(substitute(engine.fts.match.predicate, vars), "the match predicate", ph(1));
+
+  const joins = (opts.joins ?? []).map((join) => {
+    const kind = (join.kind ?? "inner").toLowerCase();
+    if (kind !== "inner" && kind !== "left") {
+      throw new Error(`sure-store: join kind '${join.kind}' is not declared (use inner or left)`);
+    }
+    if (join.table.trim() === "" || join.on.trim() === "") {
+      throw new Error("sure-store: a join needs a non-empty table and ON clause");
+    }
+    const alias = join.alias ? ` ${join.alias}` : "";
+    return `${kind.toUpperCase()} JOIN ${join.table}${alias} ON ${join.on}`;
+  });
+
+  // The match parameter is #1; filter parameters follow in order; the limit is
+  // last, so adding a filter never renumbers the placeholder a caller saw.
+  let nextParam = 2;
+  const filters = (opts.filters ?? []).map((filter) => {
+    const declared = filter.params ?? [];
+    const slots = (filter.sql.match(/\?/g) ?? []).length;
+    if (slots !== declared.length) {
+      throw new Error(
+        `sure-store: filter has ${slots} placeholder(s) but ${declared.length} parameter(s): ${filter.sql}`,
+      );
+    }
+    const sql = filter.sql.replace(/\?/g, () => ph(nextParam++));
+    return `(${sql})`;
+  });
+
+  const from = [substitute(engine.fts.match.searchFrom, vars), ...joins].filter(Boolean).join(" ");
+  const where = [predicate, ...filters.map((filter) => `AND ${filter}`)].join(" ");
   const sql =
-    `SELECT ${opts.select} FROM ${substitute(engine.fts.match.searchFrom, vars)} ` +
-    `WHERE ${predicate} ` +
-    `ORDER BY ${opts.orderBy} DESC LIMIT ${ph(2)}`;
-  return { sql, params: [renderMatchParam(engine, opts.terms), opts.limit] };
+    `SELECT ${opts.select} FROM ${from} ` +
+    `WHERE ${where} ` +
+    `ORDER BY ${opts.orderBy} DESC LIMIT ${ph(nextParam)}`;
+  return {
+    sql,
+    params: [
+      renderMatchParam(engine, opts.terms),
+      ...(opts.filters ?? []).flatMap((filter) => filter.params ?? []),
+      opts.limit,
+    ],
+  };
 }

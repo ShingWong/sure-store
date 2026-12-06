@@ -19,14 +19,14 @@ import {
 import { loadContracts } from "../../impl/ts/index.ts";
 
 const engine = getEngine(loadContracts(), "sqlite");
-const opts = { name: "messages_fts", table: "messages", cols: ["subject", "fromaddr", "body_text"] };
+const opts = { name: "documents_fts", table: "documents", cols: ["title", "author", "body"] };
 const db = new DatabaseSync(":memory:");
 
 // The consumer's table, minimal.
-db.exec(`CREATE TABLE messages (
-  account INTEGER NOT NULL, folder TEXT NOT NULL, uid INTEGER NOT NULL,
-  subject TEXT, fromaddr TEXT, body_text TEXT, internaldate INTEGER, flags TEXT,
-  PRIMARY KEY (account, folder, uid))`);
+db.exec(`CREATE TABLE documents (
+  tenant INTEGER NOT NULL, category TEXT NOT NULL, seq INTEGER NOT NULL,
+  title TEXT, author TEXT, body TEXT, published_at INTEGER, status TEXT,
+  PRIMARY KEY (tenant, category, seq))`);
 
 // 1. the rendered search index DDL applies
 const ddl = renderFtsDdl(engine, opts);
@@ -40,48 +40,48 @@ for (const sql of triggers) db.exec(sql);
 
 // 3. therefore the core emits NO runtime sync statements
 assert.equal(
-  ftsSyncStatements(engine, { ...opts, idPredicate: "account = ? AND folder = ? AND uid = ?" }).length,
+  ftsSyncStatements(engine, { ...opts, idPredicate: "tenant = ? AND category = ? AND seq = ?" }).length,
   0,
   "triggers own upkeep; the core must emit nothing",
 );
 
 // 4. rows go in with no explicit index statement, and are found
-db.exec(`INSERT INTO messages (account, folder, uid, subject, fromaddr, body_text, internaldate) VALUES
-  (1,'INBOX',7,'Quarterly invoice','billing@example.com','Please find the invoice attached',1700000000),
-  (1,'INBOX',8,'Renewal notice','billing@example.com','Your subscription renews',1700000001)`);
+db.exec(`INSERT INTO documents (tenant, category, seq, title, author, body, published_at) VALUES
+  (1,'general',7,'Quarterly invoice','billing@example.com','Please find the invoice attached',1700000000),
+  (1,'general',8,'Renewal notice','billing@example.com','Your subscription renews',1700000001)`);
 
 const search = renderSearch(engine, {
   ...opts,
-  select: "m.uid, m.folder, m.subject, m.fromaddr, m.internaldate",
-  orderBy: "m.internaldate",
+  select: "m.seq, m.category, m.title, m.author, m.published_at",
+  orderBy: "m.published_at",
   terms: ["invoice"],
   limit: 50,
 });
 const rows = db.prepare(search.sql).all(...search.params);
 assert.equal(rows.length, 1, `expected one hit for 'invoice', got ${rows.length}`);
-assert.equal(rows[0].uid, 7);
+assert.equal(rows[0].seq, 7);
 
 // 5. the UPDATE trigger follows a changed indexed column, and its guard leaves
-//    a flags-only update alone
-db.prepare("UPDATE messages SET body_text = ? WHERE uid = 7").run("Rewritten about quarterly invoices");
+//    a status-only update alone
+db.prepare("UPDATE documents SET body = ? WHERE seq = 7").run("Rewritten about quarterly invoices");
 assert.deepEqual(
-  db.prepare(search.sql).all(...search.params).map((r) => r.uid),
+  db.prepare(search.sql).all(...search.params).map((r) => r.seq),
   [7],
   "the rewritten body is still found",
 );
-db.prepare("UPDATE messages SET flags = ? WHERE uid = 7").run("[]");
+db.prepare("UPDATE documents SET status = ? WHERE seq = 7").run("[]");
 
 // 6. the DELETE trigger removes the entry — the 'delete' command an external
 //    content table requires. A direct DELETE of the row is what used to happen,
 //    and it is not valid.
-db.prepare("DELETE FROM messages WHERE uid = 7").run();
+db.prepare("DELETE FROM documents WHERE seq = 7").run();
 assert.deepEqual(db.prepare(search.sql).all(...search.params), [], "the deleted row is gone");
-db.prepare("INSERT INTO messages_fts(messages_fts) VALUES('integrity-check')").run();
+db.prepare("INSERT INTO documents_fts(documents_fts) VALUES('integrity-check')").run();
 
 // 7. the mirror image of the Turso trap: here the predicate names the TABLE,
 //    and the column-list form that works on Turso does not work here.
 assert.throws(
-  () => db.prepare("SELECT uid FROM messages m WHERE fts_match(subject, ?)").all("invoice"),
+  () => db.prepare("SELECT seq FROM documents m WHERE fts_match(title, ?)").all("invoice"),
   /no such function: fts_match/,
   "sqlite must not accept Turso's fts_match column form",
 );

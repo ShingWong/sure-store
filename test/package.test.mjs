@@ -58,13 +58,30 @@ test("the built package imports under plain node", async (t) => {
   assert.equal(typeof mod.renderSearch, "function");
 
   const sql = mod.renderSearch(mod.getEngine(engines, "sqlite"), {
-    name: "messages_fts",
-    table: "messages",
-    cols: ["subject"],
-    select: "m.uid",
-    orderBy: "m.internaldate",
+    name: "documents_fts",
+    table: "documents",
+    cols: ["title"],
+    select: "m.seq",
+    orderBy: "m.published_at",
     terms: ["x"],
     limit: 5,
   }).sql;
   assert.match(sql, /MATCH \?/, "the compiled renderer still renders");
+
+  // The joined path stays domain-agnostic: the consumer supplies its own
+  // relation, alias and filter, and the renderer knows none of them.
+  const joined = mod.renderSearch(mod.getEngine(engines, "sqlite"), {
+    name: "documents_fts",
+    table: "documents",
+    cols: ["title"],
+    select: "m.seq, j.category",
+    orderBy: "m.published_at",
+    terms: ["x"],
+    limit: 5,
+    joins: [{ table: "document_locations", alias: "j", on: "j.document_id = m.id" }],
+    filters: [{ sql: "j.category = ?", params: ["general"] }],
+  });
+  assert.match(joined.sql, /INNER JOIN document_locations j ON j\.document_id = m\.id/);
+  assert.match(joined.sql, /AND \(j\.category = \?\)/);
+  assert.deepEqual(joined.params, ['"x"', "general", 5], "filter params bind before the limit");
 });

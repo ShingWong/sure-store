@@ -81,7 +81,7 @@ product domains, product data and consumer schemas do not.
 |---|---|---|---|
 | `contracts/engines.json` | `specVersion` 0.3.0 | JSON: `specVersion`, `typeAxis`, `engines.<engine>`, `bindings.<binding>` | every consumer, every language |
 | `verification/fixtures/*.json` | `formatVersion` 1, `specVersion` 0.3.0 | JSON cases with inputs and machine-readable checks | every renderer and runner |
-| `@shing.wong/sure-store` | 0.4.1 | ESM entry, `.d.ts`, `./contracts`, `./spec`; ships fixtures and docs | sure-factor, pai-core, sure-document |
+| `@shing.wong/sure-store` | 0.5.0 | ESM entry, `.d.ts`, `./contracts`, `./spec`; ships fixtures and docs | sure-factor, pai-core, sure-document |
 | `@shing.wong/sure-store-driver-node-sqlite` | 0.1.0 | driver object (`all`/`run`/`exec`/`close`) over one binding | consumers using `node:sqlite` |
 | `components/*.yaml` + `components/fixtures/*.golden.json` | catalog format | sure-factor catalog YAML with the 0.6 document-part extension; published sure-ui blocks only | sure-factor generator, sun-portal |
 | refusal taxonomy | proposed 1.0 | stable `SURE_STORE_*` codes plus a human message | all callers |
@@ -124,7 +124,7 @@ recorded as `OPEN-SURE-STORE-014`, not claimed as enforced.
   when a v1 runner can ignore them without misreading anything.
 - The npm package version is independent of `specVersion`. The package must state
   which `specVersion` it ships; `loadDocument().specVersion` is authoritative.
-  The current 0.4.1 package ships spec 0.3.0; the driver declares `^0.3.0`. The
+  The current 0.5.0 package ships spec 0.3.0; the driver declares `^0.3.0`. The
   skew is recorded as `OPEN-SURE-STORE-005`.
 
 ## 5. Invariants
@@ -405,7 +405,7 @@ though the probes exist.
 | `OPEN-SURE-STORE-002` | Turso introspection is deliberately undeclared and unmeasured. Record the refusal and the trigger that would add it; do not infer it from sqlite. | sure-store | before any consumer needs it |
 | `OPEN-SURE-STORE-003` | `verification/live/postgres.sql` still shows `GENERATED ALWAYS AS IDENTITY` and `to_tsquery`, while the contract declares `BY DEFAULT` and `plainto_tsquery`. Replace or annotate the stale probe and record raw output. | sure-store | next contract release |
 | `OPEN-SURE-STORE-004` | Fail-open defaults in the reference renderer: `ftsConfig` returns `""` without a default, `quoteIdent` defaults to `"`, and `getEngine` checks only presence. Add stable codes and negative tests. | sure-store | next minor |
-| `OPEN-SURE-STORE-005` | Version identities diverge: package 0.4.1 ships spec 0.3.0, the driver declares `^0.3.0`, and there is no deprecation field or breaking-change detector. Define the package-to-spec mapping and the deprecation schema. | sure-store | next release |
+| `OPEN-SURE-STORE-005` | Version identities diverge: package 0.5.0 ships spec 0.3.0, the driver declares `^0.3.0`, and there is no deprecation field or breaking-change detector. Define the package-to-spec mapping and the deprecation schema. | sure-store | next release |
 | `OPEN-SURE-STORE-006` | Injection boundary is not enforced for identifiers: `renderFtsDdl` and `renderSearch` concatenate caller-supplied names, `select` and `orderBy`; only introspection quotes. Define and test the trusted-identifier API, or add a quoting helper. | sure-store | before 1.0 |
 | `OPEN-SURE-STORE-007` | Single-source gaps: `render.ts` hard-codes the `sync: "core"` SQL and the FTS `coalesce`/`||` expression; `spec/02` duplicates the contract matrix with no drift check. Move the facts or add a drift test. | sure-store | next minor |
 | `OPEN-SURE-STORE-008` | No automated check that the repository holds no consumer schema; fixture inputs use message-shaped names and `components/coverage.json` names consumer catalog entries. Decide whether illustrative names are permitted and state the rule. | sure-store | before 1.0 |

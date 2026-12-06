@@ -44,23 +44,23 @@
   ],
   "ftsDdl": {
     "input": {
-      "name": "messages_fts",
-      "table": "messages",
+      "name": "documents_fts",
+      "table": "documents",
       "cols": [
-        "subject",
-        "fromaddr",
-        "body_text"
+        "title",
+        "author",
+        "body"
       ]
     },
     "sqlite": [
-      "CREATE VIRTUAL TABLE IF NOT EXISTS messages_fts USING fts5(subject, fromaddr, body_text, content='messages', content_rowid='rowid', tokenize='unicode61')"
+      "CREATE VIRTUAL TABLE IF NOT EXISTS documents_fts USING fts5(title, author, body, content='documents', content_rowid='rowid', tokenize='unicode61')"
     ],
     "turso": [
-      "CREATE INDEX IF NOT EXISTS messages_fts ON messages USING fts (subject, fromaddr, body_text)"
+      "CREATE INDEX IF NOT EXISTS documents_fts ON documents USING fts (title, author, body)"
     ],
     "postgres": [
-      "ALTER TABLE messages ADD COLUMN messages_fts tsvector GENERATED ALWAYS AS (to_tsvector('simple', coalesce(subject,'') || ' ' || coalesce(fromaddr,'') || ' ' || coalesce(body_text,''))) STORED",
-      "CREATE INDEX IF NOT EXISTS messages_fts_idx ON messages USING GIN (messages_fts)"
+      "ALTER TABLE documents ADD COLUMN documents_fts tsvector GENERATED ALWAYS AS (to_tsvector('simple', coalesce(title,'') || ' ' || coalesce(author,'') || ' ' || coalesce(body,''))) STORED",
+      "CREATE INDEX IF NOT EXISTS documents_fts_idx ON documents USING GIN (documents_fts)"
     ]
   },
   "ftsSync": {
@@ -72,33 +72,33 @@
   "ftsTriggers": {
     "why": "the schema-owned trio. Required for sqlite: removal needs the documented 'delete' command carrying the OLD column values, which only a trigger has.",
     "input": {
-      "name": "messages_fts",
-      "table": "messages",
+      "name": "documents_fts",
+      "table": "documents",
       "cols": [
-        "subject",
-        "fromaddr",
-        "body_text"
+        "title",
+        "author",
+        "body"
       ]
     },
     "sqlite": [
-      "CREATE TRIGGER IF NOT EXISTS messages_fts_ai AFTER INSERT ON messages BEGIN INSERT INTO messages_fts(rowid, subject, fromaddr, body_text) VALUES (new.rowid, new.subject, new.fromaddr, new.body_text); END",
-      "CREATE TRIGGER IF NOT EXISTS messages_fts_ad AFTER DELETE ON messages BEGIN INSERT INTO messages_fts(messages_fts, rowid, subject, fromaddr, body_text) VALUES ('delete', old.rowid, old.subject, old.fromaddr, old.body_text); END",
-      "CREATE TRIGGER IF NOT EXISTS messages_fts_au AFTER UPDATE ON messages WHEN old.subject IS NOT new.subject OR old.fromaddr IS NOT new.fromaddr OR old.body_text IS NOT new.body_text BEGIN INSERT INTO messages_fts(messages_fts, rowid, subject, fromaddr, body_text) VALUES ('delete', old.rowid, old.subject, old.fromaddr, old.body_text); INSERT INTO messages_fts(rowid, subject, fromaddr, body_text) VALUES (new.rowid, new.subject, new.fromaddr, new.body_text); END"
+      "CREATE TRIGGER IF NOT EXISTS documents_fts_ai AFTER INSERT ON documents BEGIN INSERT INTO documents_fts(rowid, title, author, body) VALUES (new.rowid, new.title, new.author, new.body); END",
+      "CREATE TRIGGER IF NOT EXISTS documents_fts_ad AFTER DELETE ON documents BEGIN INSERT INTO documents_fts(documents_fts, rowid, title, author, body) VALUES ('delete', old.rowid, old.title, old.author, old.body); END",
+      "CREATE TRIGGER IF NOT EXISTS documents_fts_au AFTER UPDATE ON documents WHEN old.title IS NOT new.title OR old.author IS NOT new.author OR old.body IS NOT new.body BEGIN INSERT INTO documents_fts(documents_fts, rowid, title, author, body) VALUES ('delete', old.rowid, old.title, old.author, old.body); INSERT INTO documents_fts(rowid, title, author, body) VALUES (new.rowid, new.title, new.author, new.body); END"
     ],
     "turso": [],
     "postgres": []
   },
   "search": {
     "input": {
-      "table": "messages",
-      "name": "messages_fts",
+      "table": "documents",
+      "name": "documents_fts",
       "cols": [
-        "subject",
-        "fromaddr",
-        "body_text"
+        "title",
+        "author",
+        "body"
       ],
-      "select": "m.uid, m.folder, m.subject, m.fromaddr, m.internaldate",
-      "orderBy": "m.internaldate",
+      "select": "m.seq, m.category, m.title, m.author, m.published_at",
+      "orderBy": "m.published_at",
       "terms": [
         "invoice"
       ],
@@ -106,21 +106,21 @@
     },
     "why": "select and orderBy are identical across engines because every dialect aliases the table as m",
     "sqlite": {
-      "sql": "SELECT m.uid, m.folder, m.subject, m.fromaddr, m.internaldate FROM messages_fts f JOIN messages m ON m.rowid = f.rowid WHERE messages_fts MATCH ? ORDER BY m.internaldate DESC LIMIT ?",
+      "sql": "SELECT m.seq, m.category, m.title, m.author, m.published_at FROM documents_fts f JOIN documents m ON m.rowid = f.rowid WHERE documents_fts MATCH ? ORDER BY m.published_at DESC LIMIT ?",
       "params": [
         "\"invoice\"",
         50
       ]
     },
     "turso": {
-      "sql": "SELECT m.uid, m.folder, m.subject, m.fromaddr, m.internaldate FROM messages m WHERE fts_match(subject, fromaddr, body_text, ?) ORDER BY m.internaldate DESC LIMIT ?",
+      "sql": "SELECT m.seq, m.category, m.title, m.author, m.published_at FROM documents m WHERE fts_match(title, author, body, ?) ORDER BY m.published_at DESC LIMIT ?",
       "params": [
         "\"invoice\"",
         50
       ]
     },
     "postgres": {
-      "sql": "SELECT m.uid, m.folder, m.subject, m.fromaddr, m.internaldate FROM messages m WHERE messages_fts @@ plainto_tsquery('simple', ?) ORDER BY m.internaldate DESC LIMIT ?",
+      "sql": "SELECT m.seq, m.category, m.title, m.author, m.published_at FROM documents m WHERE documents_fts @@ plainto_tsquery('simple', ?) ORDER BY m.published_at DESC LIMIT ?",
       "params": [
         "invoice",
         50
@@ -177,36 +177,36 @@
     ],
     "search": {
       "input": {
-        "table": "messages",
-        "name": "messages_fts",
+        "table": "documents",
+        "name": "documents_fts",
         "cols": [
-          "subject",
-          "fromaddr",
-          "body_text"
+          "title",
+          "author",
+          "body"
         ],
-        "select": "m.uid",
-        "orderBy": "m.internaldate",
+        "select": "m.seq",
+        "orderBy": "m.published_at",
         "terms": [
           "invoice"
         ],
         "limit": 50
       },
-      "pg": "SELECT m.uid FROM messages m WHERE messages_fts @@ plainto_tsquery('simple', $1) ORDER BY m.internaldate DESC LIMIT $2"
+      "pg": "SELECT m.seq FROM documents m WHERE documents_fts @@ plainto_tsquery('simple', $1) ORDER BY m.published_at DESC LIMIT $2"
     }
   },
   "ftsConfig": {
     "why": "Q2 (spec/04, resolved 2026-10-23): the parity config is the DEFAULT and only a config the engine declares may be asked for by name. A non-parity config is a capability, not a hazard to prohibit — the trap beside it in the tables records that it matches more than the other engines would — but silence is not allowed either way: an undeclared config refuses.",
     "engine": "postgres",
     "input": {
-      "table": "messages",
-      "name": "messages_fts",
+      "table": "documents",
+      "name": "documents_fts",
       "cols": [
-        "subject",
-        "fromaddr",
-        "body_text"
+        "title",
+        "author",
+        "body"
       ],
-      "select": "m.uid, m.folder, m.subject, m.fromaddr, m.internaldate",
-      "orderBy": "m.internaldate",
+      "select": "m.seq, m.category, m.title, m.author, m.published_at",
+      "orderBy": "m.published_at",
       "terms": [
         "invoice"
       ],
@@ -215,6 +215,105 @@
     "default": "simple",
     "alternative": "english",
     "undeclared": "klingon",
-    "englishSql": "SELECT m.uid, m.folder, m.subject, m.fromaddr, m.internaldate FROM messages m WHERE messages_fts @@ plainto_tsquery('english', ?) ORDER BY m.internaldate DESC LIMIT ?"
+    "englishSql": "SELECT m.seq, m.category, m.title, m.author, m.published_at FROM documents m WHERE documents_fts @@ plainto_tsquery('english', ?) ORDER BY m.published_at DESC LIMIT ?"
+  },
+  "searchJoin": {
+    "why": "A consumer may join a relation it owns and project its columns without the contract learning that domain: joins are appended after searchFrom, filters are ANDed, and placeholders bind match, filter values, then limit",
+    "input": {
+      "table": "documents",
+      "name": "documents_fts",
+      "cols": [
+        "title",
+        "author",
+        "body"
+      ],
+      "select": "m.seq, j.category, m.title, m.published_at",
+      "orderBy": "m.published_at",
+      "terms": [
+        "invoice"
+      ],
+      "limit": 25,
+      "joins": [
+        {
+          "kind": "inner",
+          "table": "document_locations",
+          "alias": "j",
+          "on": "j.document_id = m.id"
+        }
+      ],
+      "filters": [
+        {
+          "sql": "j.tenant = ? AND j.category = ?",
+          "params": [
+            7,
+            "general"
+          ]
+        }
+      ]
+    },
+    "sqlite": {
+      "sql": "SELECT m.seq, j.category, m.title, m.published_at FROM documents_fts f JOIN documents m ON m.rowid = f.rowid INNER JOIN document_locations j ON j.document_id = m.id WHERE documents_fts MATCH ? AND (j.tenant = ? AND j.category = ?) ORDER BY m.published_at DESC LIMIT ?",
+      "params": [
+        "\"invoice\"",
+        7,
+        "general",
+        25
+      ]
+    },
+    "turso": {
+      "sql": "SELECT m.seq, j.category, m.title, m.published_at FROM documents m INNER JOIN document_locations j ON j.document_id = m.id WHERE fts_match(title, author, body, ?) AND (j.tenant = ? AND j.category = ?) ORDER BY m.published_at DESC LIMIT ?",
+      "params": [
+        "\"invoice\"",
+        7,
+        "general",
+        25
+      ]
+    },
+    "postgres": {
+      "sql": "SELECT m.seq, j.category, m.title, m.published_at FROM documents m INNER JOIN document_locations j ON j.document_id = m.id WHERE documents_fts @@ plainto_tsquery('simple', ?) AND (j.tenant = ? AND j.category = ?) ORDER BY m.published_at DESC LIMIT ?",
+      "params": [
+        "invoice",
+        7,
+        "general",
+        25
+      ]
+    },
+    "postgresDollar": {
+      "sql": "SELECT m.seq, j.category, m.title, m.published_at FROM documents m INNER JOIN document_locations j ON j.document_id = m.id WHERE documents_fts @@ plainto_tsquery('simple', $1) AND (j.tenant = $2 AND j.category = $3) ORDER BY m.published_at DESC LIMIT $4",
+      "params": [
+        "invoice",
+        7,
+        "general",
+        25
+      ]
+    },
+    "refuses": [
+      {
+        "why": "a filter value without a placeholder would be silently dropped",
+        "filter": {
+          "sql": "j.tenant = ?",
+          "params": []
+        }
+      },
+      {
+        "why": "a placeholder without a value would bind the wrong thing",
+        "filter": {
+          "sql": "j.tenant = ?",
+          "params": [
+            7,
+            8
+          ]
+        }
+      },
+      {
+        "why": "an undeclared join kind is not translated into a guess",
+        "join": {
+          "kind": "cross",
+          "table": "t",
+          "alias": "x",
+          "on": "x.id = m.id"
+        }
+      }
+    ]
   }
 }

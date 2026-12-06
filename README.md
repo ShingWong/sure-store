@@ -6,7 +6,7 @@ projects that each own their own schema.
 
 | consumer | language | the schema it owns |
 |---|---|---|
-| [sure-mail](https://github.com/ShingWong/sure-mail) | AssemblyScript (WASM core) + hosts | mailbox: `messages`, `folders`, `accounts`, `drafts`, `sent_messages` |
+| [sure-mail](https://github.com/ShingWong/sure-mail) | AssemblyScript (WASM core) + hosts | mailbox data — its tables stay in the `sure-mail` repository |
 | [sure-factor](https://github.com/ShingWong/sure-factor) | TypeScript | introspects an app schema → UI |
 | memeng (`positronic-engram`) | Python | brain: `episode`, `object`, `stream` |
 | pai-core (`positronic-agent-interface`) | TypeScript | brain store (`BrainDb`) |
@@ -143,8 +143,11 @@ real engines (sqlite, Turso, Postgres) so the tables cannot drift from reality.
 
 ## Status
 
-**0.4.1 — the contract is measured, published and consumed.** The repository
-is **public** (`ShingWong/sure-store`), and npm's `latest` tag points at 0.4.1.
+**0.5.0 — generic joined search, additive to the published contract.** The
+repository is **public** (`ShingWong/sure-store`). `0.4.1` is the published
+baseline; `0.5.0` adds `joins`/`filters` to the reference renderer without
+changing a contract fact, and npm's `latest` tag moves when the staged package
+is approved.
 
 The tables were kept private while they were still moving: a public contract
 that changes weekly teaches consumers to pin a snapshot and stop reading it.

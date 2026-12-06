@@ -500,7 +500,7 @@ open_items:
     due: next minor
   - id: OPEN-SURE-STORE-005
     question: >
-      Version identities diverge: package 0.4.1 ships spec 0.3.0, the driver
+      Version identities diverge: package 0.5.0 ships spec 0.3.0, the driver
       declares ^0.3.0, and there is no deprecation field or breaking-change
       detector.
     owner: sure-store
