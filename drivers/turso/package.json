@@ -1,0 +1,39 @@
+{
+  "name": "@shing.wong/sure-store-driver-turso",
+  "version": "0.1.0",
+  "description": "Turso (@tursodatabase/database) driver for @shing.wong/sure-store \u2014 the mixed binding and runtime StoreDriver",
+  "license": "MIT",
+  "publishConfig": {
+    "access": "public"
+  },
+  "author": "ShingWong",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ShingWong/sure-store.git",
+    "directory": "drivers/turso"
+  },
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=22.5.0"
+  },
+  "dependencies": {
+    "@shing.wong/sure-store": "^0.6.0",
+    "@tursodatabase/database": "^0.8.3"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "test": "node --test test/*.test.mjs"
+  },
+  "devDependencies": {
+    "@shing.wong/sure-store": "file:../.."
+  }
+}

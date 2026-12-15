@@ -132,3 +132,56 @@ conformance suite that lives beside them cannot drift from them. The *packages*
 stay separate and the direction stays one way: `@shing.wong/sure-store` still has
 no runtime dependency, and the `gate` job still installs nothing — the `driver`
 job installs, as `package` and `behaviour` already do.
+
+## Expanded — 2026-12-15 (0.6.0): uniform runtime `StoreDriver`
+
+The slot now has three sibling packages, one per binding, all exporting the
+same runtime surface from `@shing.wong/sure-store`:
+
+| package | binding | raw conformance surface | runtime surface |
+|---|---|---|---|
+| `@shing.wong/sure-store-driver-node-sqlite` 0.2.0 | `node:sqlite` | `open()` (sync `Queryable`) | `openDriver()` |
+| `@shing.wong/sure-store-driver-turso` 0.1.0 | `@tursodatabase/database/compat` | `open()` (sync `Queryable`) | `openDriver()` |
+| `@shing.wong/sure-store-driver-pg` 0.1.0 | `pg` | `open()` (async `Queryable`) | `openDriver()` |
+
+`StoreDriver` is declared in `impl/ts/driver.ts` and carries no binding library:
+
+- `engineName` and `bindingName` — both read from the contract binding entry;
+- `query(sql, params)` — rows; exact integer values are returned as `bigint`;
+- `execute(sql, params)` — `{ affectedRows, insertId }` normalised from the
+  binding's declared `result` fields (`changes`/`lastInsertRowid` or
+  `rowCount`/`null`);
+- `withTransaction(fn)` — driver-managed frame using the declared `tx`
+  statements, passing `fn` a transaction handle; SQLite-family engines use the
+  declared `BEGIN IMMEDIATE` when present;
+- `schemaVersion()` / `schemaVersion(n)` — read/write using the declared
+  `schemaVersion.read`/`.write` SQL (`PRAGMA user_version` or `_sure_store_meta`);
+- `close()` — close the connection/pool.
+
+**PostgreSQL single-connection binding.** The `tx.traps` hazard in
+`contracts/engines.json` is enforced by construction: `openDriver().withTransaction(fn)`
+checks out ONE pooled client, runs `BEGIN`/`COMMIT`/`ROLLBACK` on that client, and
+binds the `tx` handle's `query`/`execute` to the same client. The outer driver
+continues to use the pool for independent statements. A conformance test proves
+both statements inside the transaction share one backend pid and that rollback
+removes the uncommitted write.
+
+**BIGINT / string boundary (measured 2026-12-15).** The runtime drivers preserve
+exactness even though the raw bindings differ:
+
+| binding | raw default read of max int64 | exact read | bind BigInt / string |
+|---|---|---|---|
+| `node:sqlite` | throws `ERR_OUT_OF_RANGE` for positive overflow; silently rounds the negative boundary | `StatementSync.setReadBigInts(true)` → `bigint` | both exact |
+| `@tursodatabase/database/compat` | lossy JS `Number` | `StatementSync.safeIntegers(true)` → `bigint` | both exact |
+| `pg` | exact text `string` | `bigint` conversion in driver for int8 OID 20 | both exact; unsafe JS number rejected out of range |
+
+`verification/live/bigint-roundtrip.mjs` asserts the boundary and
+`verification/live/lease-lock-upsert.mjs` asserts the portable atomic upsert
+`INSERT ... ON CONFLICT (resource_key) DO UPDATE ... WHERE expires_at <= ? RETURNING ...`
+on all three engines. Both probes skip an unavailable driver/server with a
+reason and honour `--require-all`.
+
+**Optional runtime dependencies stay out of the core.** `@shing.wong/sure-store`
+has no runtime dependency and never imports a driver, `pg`, or
+`@tursodatabase/database`; each driver package depends only on its own binding
+library and the contract package.

@@ -88,6 +88,25 @@ export interface EngineContract {
     canonical?: CanonicalTypes;
     note?: string;
   };
+  /** Transaction statements and ownership axis; read by runtime drivers. */
+  tx?: {
+    start: string;
+    startImmediate: string | null;
+    commit: string;
+    abort: string;
+    savepoint?: boolean;
+    isolationLevels?: string[];
+    forUpdate?: boolean;
+    advisoryLock?: boolean;
+    txOwnership?: string[];
+    traps?: string[];
+  };
+  /** DML capabilities. */
+  dml?: {
+    returning?: boolean;
+    onConflictDoUpdate?: boolean;
+    onConflictDoNothing?: boolean;
+  };
 }
 
 export type EngineMap = Record<string, EngineContract>;

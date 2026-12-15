@@ -141,13 +141,16 @@ async function postgres() {
     return null;
   }
   const { Client } = mod.default ?? mod;
-  const config = {
-    host: process.env.PGHOST ?? "127.0.0.1",
-    port: Number(process.env.PGPORT ?? "5432"),
-    database: process.env.PGDATABASE ?? "postgres",
-    user: process.env.PGUSER ?? undefined,
-    password: process.env.PGPASSWORD ?? undefined,
-  };
+  const url = process.env.PGURL ?? process.env.DATABASE_URL;
+  const config = url
+    ? { connectionString: url }
+    : {
+        host: process.env.PGHOST ?? "127.0.0.1",
+        port: Number(process.env.PGPORT ?? "5432"),
+        database: process.env.PGDATABASE ?? "postgres",
+        user: process.env.PGUSER ?? undefined,
+        password: process.env.PGPASSWORD ?? undefined,
+      };
 
   const probe = new Client(config);
   try {
@@ -168,10 +171,12 @@ async function postgres() {
       await client.connect();
       // One schema per case: sqlite and turso each get a fresh :memory: database,
       // so Postgres needs an equivalent or a case's tables leak into the next one
-      // (measured: "relation t already exists").
-      await client.query("DROP SCHEMA IF EXISTS sure_store_case CASCADE");
-      await client.query("CREATE SCHEMA sure_store_case");
-      await client.query("SET search_path TO sure_store_case");
+      // (measured: "relation t already exists"). The pid suffix keeps parallel
+      // runner processes from colliding on the same schema name.
+      const schema = `sure_store_case_${process.pid}`;
+      await client.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
+      await client.query(`CREATE SCHEMA ${schema}`);
+      await client.query(`SET search_path TO ${schema}`);
       return {
         async exec(sql, params = []) {
           const res = params.length > 0 ? await client.query(sql, params) : await client.query(sql);
@@ -179,6 +184,9 @@ async function postgres() {
           return { rows: out.rows ?? null, info: { rowCount: out.rowCount, command: out.command } };
         },
         async close() {
+          try {
+            await client.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
+          } catch {}
           await client.end();
         },
       };
@@ -220,7 +228,10 @@ async function adapterForBinding(bindingName) {
 // about how fixtures are verified, not a fact about any binding.
 // ---------------------------------------------------------------------------
 
+let externalSchemaSeq = 0;
+
 function externalDriver(bindingName, target) {
+  const engine = contract.bindings?.[bindingName]?.engine;
   return {
     label: `${bindingName} via ${target}`,
     async open() {
@@ -230,16 +241,30 @@ function externalDriver(bindingName, target) {
         throw new Error(`${target} does not export open()`);
       }
       const conn = await open();
+      // A server-backed external driver needs the same fresh namespace per
+      // case that the built-in Postgres adapter creates; this stays adapter
+      // logic in the runner, not a fact baked into the driver's raw open().
+      let schema = null;
+      if (engine === "postgres") {
+        schema = `sure_store_ext_${process.pid}_${externalSchemaSeq++}`;
+        await conn.exec(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
+        await conn.exec(`CREATE SCHEMA ${schema}`);
+        await conn.exec(`SET search_path TO ${schema}`);
+      }
       return {
-        exec(sql, params = []) {
-          if (returnsRows(sql)) return { rows: conn.all(sql, params), info: null };
+        async exec(sql, params = []) {
+          if (returnsRows(sql)) return { rows: await conn.all(sql, params), info: null };
           const single = !sql.trim().replace(/;\s*$/, "").includes(";");
-          if (single) return { rows: null, info: conn.run(sql, params) };
-          conn.exec(sql);
+          if (single) return { rows: null, info: await conn.run(sql, params) };
+          await conn.exec(sql);
           return { rows: null, info: null };
         },
-        close() {
-          conn.close();
+        async close() {
+          try {
+            if (schema) await conn.exec(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
+          } finally {
+            await conn.close();
+          }
         },
       };
     },

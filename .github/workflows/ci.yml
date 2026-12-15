@@ -92,8 +92,22 @@ jobs:
         run: npm pack --dry-run
 
   driver:
-    name: node:sqlite driver — fixtures through the driver
+    name: runtime drivers — fixtures and StoreDriver tests
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: sure_store
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     steps:
       - name: Checkout
         uses: actions/checkout@v5
@@ -109,11 +123,17 @@ jobs:
       - name: Workspace + compiler
         run: npm ci
 
-      - name: Compile the contract and the driver
+      - name: Compile the contract and the drivers
         run: npm run build
 
-      - name: Fixtures must pass THROUGH the driver, not the built-in adapter
-        run: npm test --workspace @shing.wong/sure-store-driver-node-sqlite
+      - name: Fixtures and StoreDriver tests through node-sqlite, Turso and pg
+        run: npm run test:drivers
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: "5432"
+          PGUSER: postgres
+          PGPASSWORD: postgres
+          PGDATABASE: sure_store
 
   behaviour:
     name: behavioural fixtures on all three engines
@@ -149,6 +169,15 @@ jobs:
 
       - name: Fixtures, every engine — a missing driver is a FAILURE here
         run: npm run verify:behaviour:all
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: "5432"
+          PGUSER: postgres
+          PGPASSWORD: postgres
+          PGDATABASE: sure_store
+
+      - name: Live probes — BIGINT boundary and atomic lease lock
+        run: npm run verify:live
         env:
           PGHOST: 127.0.0.1
           PGPORT: "5432"

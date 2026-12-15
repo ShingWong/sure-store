@@ -56,6 +56,37 @@ Two independent things. Most projects need only the first.
 A **driver** (opening connections, binding parameters) is neither: it is a
 sibling package, one per binding. See [spec/05](../spec/05-driver-slot.md).
 
+### Runtime drivers
+
+Three sibling packages implement one binding each and expose the same
+`StoreDriver` surface from `@shing.wong/sure-store`:
+
+| package | binding | raw `open()` | runtime `openDriver()` |
+|---|---|---|---|
+| `...-driver-node-sqlite` | `node:sqlite` | sync `all`/`run`/`exec`/`close` | `StoreDriver` |
+| `...-driver-turso` | `@tursodatabase/database/compat` | sync `all`/`run`/`exec`/`close` | `StoreDriver` |
+| `...-driver-pg` | `pg` | async `all`/`run`/`exec`/`close` | `StoreDriver` |
+
+`StoreDriver` has `query(sql, params)`, `execute(sql, params)` (returning
+`{ affectedRows, insertId }` normalised from the binding's contract fields),
+`withTransaction(fn)`, `schemaVersion()` / `schemaVersion(n)`, `close()`, and
+`engineName`/`bindingName`. Binding libraries are dependencies of the driver
+packages only; the core package remains dependency-free.
+
+Two measured boundaries matter in application code:
+
+- **Transactions are connection-bound on PostgreSQL.** `withTransaction(fn)`
+  binds one client for the frame and passes the callback a transaction handle
+  that uses only that client. Never call the outer pooled driver inside the
+  callback: a pool query runs autocommit on another connection and the failure
+  shows up as a missing lock, not an error.
+- **`BIGINT` is not `Number`.** Raw `node:sqlite` default reads throw above
+  `Number.MAX_SAFE_INTEGER` (and silently round the negative boundary); raw
+  Turso default reads silently round both ways; raw `pg` returns exact text.
+  `StoreDriver.query` returns exact `bigint` values for integers. Bind `bigint`
+  or decimal strings at the boundary, never an unsafe JS number. Measured by
+  `verification/live/bigint-roundtrip.mjs`.
+
 ## 3. Porting a renderer
 
 1. Read `contracts/engines.json`. Do not transcribe it into code — read it at
@@ -102,9 +133,10 @@ the JavaScript. It reports the same result for all 20 sqlite-family cases as the
 JavaScript runner, which is the useful fact: the format is implementable from its
 description, not only from its implementation.
 
-What it deliberately does not do: it ships one driver (sqlite), so turso and
-postgres are skipped; and it refuses a `positional-dollar` binding, because
-`{ph}` numbering is expressed by the renderer, not by the substitution contract.
+What it deliberately does not do: the Python runner ships one driver (sqlite),
+so turso and postgres are skipped there; and it refuses a `positional-dollar`
+binding, because `{ph}` numbering is expressed by the renderer, not by the
+substitution contract. The TypeScript driver packages cover all three engines.
 
 ## 5. Adding an engine
 
@@ -134,5 +166,7 @@ reasoning, not a substitute for the spec.
 | `GENERATED ALWAYS AS IDENTITY` | rejects the explicit ids every importer uses; Postgres identity is `BY DEFAULT` | [spec/02](../spec/02-engine-matrix.md) |
 | sqlite's declared type is a hint | `BOOLEAN` maps by affinity to `numeric`; `citext` is not `text` | [spec/06](../spec/06-canonical-types.md) |
 | `COUNT(*)` is int8 on Postgres | the driver returns a string; compare by value, not by JS type | [spec/02](../spec/02-engine-matrix.md) |
+| `BIGINT` edges at `Number.MAX_SAFE_INTEGER` | raw sqlite/turso bindings return numbers unless safe-integer mode is on; pg returns exact text; `StoreDriver` returns `bigint` and refuses loss | [live README](../verification/live/README.md) |
+| pooled query inside a Postgres transaction | runs autocommit on another connection; `StoreDriver.withTransaction` binds one client | [spec/05](../spec/05-driver-slot.md), `contracts/engines.json` `tx.traps` |
 | a direct `DELETE` on an external-content fts5 table | raises "database disk image is malformed" for an unindexed rowid; upkeep is triggers | [spec/03](../spec/03-fts-semantics.md) |
 | `from_unixtime` / `now()` | engine-specific; both are declared, neither is assumed | `contracts/engines.json` |

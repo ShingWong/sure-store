@@ -1,11 +1,13 @@
+// SPDX-License-Identifier: MIT
 // @shing.wong/sure-store-driver-node-sqlite
 //
 // The `node:sqlite` binding, as a driver.
 //
-// A driver is the object a consumer holds: it opens a connection and binds
-// parameters. It is deliberately not a pool, a transaction policy or a schema
-// migrator — `txOwnership` is an axis in the contract precisely because those
-// belong to the caller, not to the binding.
+// Two surfaces live here:
+//   - `open()` — the raw binding surface (`all`/`run`/`exec`/`close`) used by
+//     the behavioural fixtures, preserving node:sqlite's own result envelope;
+//   - `openDriver()` — the uniform runtime `StoreDriver` surface shared with
+//     the Turso and PostgreSQL drivers.
 //
 // Dependency direction: consumer -> this -> @shing.wong/sure-store. The driver
 // carries its binding library's API (DatabaseSync) and nothing about the
@@ -15,7 +17,20 @@
 import { DatabaseSync } from "node:sqlite";
 import type { SQLInputValue } from "node:sqlite";
 
-import { loadDocument } from "@shing.wong/sure-store";
+import {
+  assertBindingFacts,
+  loadDocument,
+  normalizeExecuteResult,
+  readSchemaVersion,
+  transactionStatements,
+  writeSchemaVersion,
+  type BindingFacts,
+  type ContractDocument,
+  type StoreDriver,
+  type StoreExecuteResult,
+  type StoreTransaction,
+  type StoreValue,
+} from "@shing.wong/sure-store";
 
 /** The binding this driver implements. Named per binding, never per engine. */
 export const binding = "node:sqlite";
@@ -47,16 +62,9 @@ export interface OpenOptions {
   readOnly?: boolean;
 }
 
-interface BindingFacts {
-  params?: string;
-  result?: {
-    affectedField?: string | null;
-    insertIdField?: string | null;
-  };
-}
-
-interface Document {
-  bindings?: Record<string, BindingFacts | string | undefined>;
+export interface OpenDriverOptions extends OpenOptions {
+  /** Database path; defaults to an in-memory database for tests/scratch use. */
+  path?: string;
 }
 
 /**
@@ -68,31 +76,19 @@ interface Document {
  * entry criterion for the slot made checkable: every fact the driver relies on
  * is one the contract carries, and the driver refuses when that stops being so.
  */
-export function assertBindingSupported(doc: Document = loadDocument() as Document): void {
-  const facts = doc.bindings?.[binding];
-  if (!facts || typeof facts === "string") {
-    throw new Error(`sure-store: the contract does not describe the "${binding}" binding`);
-  }
-  if (facts.params !== "positional-q") {
-    throw new Error(
-      `sure-store: "${binding}" declares params "${facts.params}", but this driver binds ` +
-        `positionally ("?"). Refusing to guess — see bindings in contracts/engines.json.`,
-    );
-  }
-  const affectedField = facts.result?.affectedField;
-  const insertIdField = facts.result?.insertIdField;
-  if (affectedField !== "changes" || insertIdField !== "lastInsertRowid") {
-    throw new Error(
-      `sure-store: "${binding}" declares result fields ` +
-        `${JSON.stringify({ affectedField, insertIdField })}, but node:sqlite reports ` +
-        "changes/lastInsertRowid.",
-    );
-  }
+export function assertBindingSupported(
+  doc: ContractDocument = loadDocument(),
+): BindingFacts {
+  return assertBindingFacts(
+    binding,
+    { params: "positional-q", affectedField: "changes", insertIdField: "lastInsertRowid" },
+    doc,
+  );
 }
 
 /**
- * Open a connection. `path` defaults to an in-memory database, which is what a
- * test or a scratch check wants; a real consumer passes its store's path.
+ * Open a raw connection. `path` defaults to an in-memory database, which is what
+ * a test or a scratch check wants; a real consumer passes its store's path.
  */
 export function open(path = ":memory:", options: OpenOptions = {}): Queryable {
   assertBindingSupported();
@@ -110,6 +106,80 @@ export function open(path = ":memory:", options: OpenOptions = {}): Queryable {
     },
     close() {
       db.close();
+    },
+  };
+}
+
+/**
+ * Open a runtime StoreDriver.
+ *
+ * Reads return exact INTEGER values as JavaScript `bigint` (`setReadBigInts`),
+ * so 64-bit ids and amounts do not cross the Number precision boundary.
+ * `schemaVersion()` uses the contract's `PRAGMA user_version` read/write form,
+ * and `withTransaction()` uses the declared transaction statements on this
+ * connection.
+ */
+export async function openDriver(options: OpenDriverOptions = {}): Promise<StoreDriver> {
+  const facts = assertBindingSupported();
+  const engineName = facts.engine;
+  const db = new DatabaseSync(options.path ?? ":memory:", {
+    readOnly: Boolean(options.readOnly),
+  });
+  const txStatements = transactionStatements(engineName);
+  let closed = false;
+
+  const query = async <T extends Record<string, unknown> = Record<string, unknown>>(
+    sql: string,
+    params: readonly StoreValue[] = [],
+  ): Promise<T[]> => {
+    const stmt = db.prepare(sql);
+    stmt.setReadBigInts(true);
+    return stmt.all(...(params as SQLInputValue[])) as T[];
+  };
+
+  const execute = async (
+    sql: string,
+    params: readonly StoreValue[] = [],
+  ): Promise<StoreExecuteResult> => {
+    const stmt = db.prepare(sql);
+    stmt.setReadBigInts(true);
+    const raw = stmt.run(...(params as SQLInputValue[]));
+    return normalizeExecuteResult(raw, facts);
+  };
+
+  const base: StoreTransaction = {
+    engineName,
+    bindingName: binding,
+    query,
+    execute,
+  };
+
+  return {
+    ...base,
+    async withTransaction<T>(fn: (tx: StoreTransaction) => Promise<T> | T): Promise<T> {
+      db.exec(txStatements.start);
+      try {
+        const result = await fn(base);
+        db.exec(txStatements.commit);
+        return result;
+      } catch (err) {
+        try {
+          db.exec(txStatements.abort);
+        } catch {
+          // Preserve the original failure; the caller can close/reopen.
+        }
+        throw err;
+      }
+    },
+    async schemaVersion(version?: number): Promise<number> {
+      if (version === undefined) return readSchemaVersion(base, engineName);
+      return writeSchemaVersion(base, engineName, binding, version);
+    },
+    async close(): Promise<void> {
+      if (!closed) {
+        closed = true;
+        db.close();
+      }
     },
   };
 }

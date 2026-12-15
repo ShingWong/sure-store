@@ -116,6 +116,48 @@ directly and implement the renderer against the fixtures in
 `verification/fixtures/`. The fixtures are the contract — if your renderer
 satisfies them, it agrees with every other implementation.
 
+## Runtime drivers (`drivers/`)
+
+Three optional sibling packages expose the uniform runtime `StoreDriver`
+interface (`query`, `execute`, `withTransaction`, `schemaVersion`, `close`,
+`engineName`, `bindingName`), each implementing one declared binding:
+
+| package | binding | binding library |
+|---|---|---|
+| `@shing.wong/sure-store-driver-node-sqlite` | `node:sqlite` | built-in `node:sqlite` |
+| `@shing.wong/sure-store-driver-turso` | `@tursodatabase/database/compat` | `@tursodatabase/database` |
+| `@shing.wong/sure-store-driver-pg` | `pg` | `pg` |
+
+```js
+import { openDriver } from "@shing.wong/sure-store-driver-node-sqlite";
+
+const db = await openDriver();                 // in-memory; pass { path } for a file
+await db.execute("CREATE TABLE t (id BIGINT PRIMARY KEY, amount BIGINT)");
+await db.execute("INSERT INTO t (id, amount) VALUES (?, ?)", [1, 9223372036854775807n]);
+console.log(await db.query("SELECT id, amount FROM t")); // amount is exact bigint
+await db.withTransaction(async (tx) => {
+  await tx.execute("UPDATE t SET amount = ? WHERE id = ?", [2n, 1]);
+});
+await db.close();
+```
+
+Every driver reads its binding facts, result envelope, schema-version SQL and
+transaction statements from `contracts/engines.json` and refuses to open when
+the contract stops describing it. The core package never imports a driver or its
+binding library; install only the driver package you need.
+
+Two measured boundaries are explicit:
+
+- **PostgreSQL transactions are connection-bound.** `withTransaction(fn)` checks
+  out one client, runs `BEGIN`/`COMMIT`/`ROLLBACK` on it, and passes `fn` a
+  transaction handle bound to that client. Using a pool handle inside the
+  transaction would run autocommit on another connection — the measured trap in
+  `engines.json`.
+- **64-bit integers are exact.** `StoreDriver` reads exact integers as `bigint`
+  (SQLite family: `safeIntegers`/`setReadBigInts`; pg: int8 text converted to
+  `bigint`). Bind `bigint` or decimal strings beyond `Number.MAX_SAFE_INTEGER`;
+  see `verification/live/bigint-roundtrip.mjs` for the raw binding boundary.
+
 ## Verification
 
 ```bash
@@ -140,14 +182,21 @@ with the private sure-stack denylist supplied at CI time.
 
 The live probes under `verification/live/` re-run the measurements above against
 real engines (sqlite, Turso, Postgres) so the tables cannot drift from reality.
+`npm run verify:live` runs the exact `BIGINT` round-trip boundary probe and the
+portable atomic lease-lock upsert probe across all three engines (skipping an
+engine honestly when its driver or server is unavailable; `--require-all` turns
+a skip into a failure). Driver packages also have their own conformance and
+runtime tests: `npm run build && npm run test:drivers`.
 
 ## Status
 
-**0.5.0 — generic joined search, additive to the published contract.** The
-repository is **public** (`ShingWong/sure-store`). `0.4.1` is the published
-baseline; `0.5.0` adds `joins`/`filters` to the reference renderer without
-changing a contract fact, and npm's `latest` tag moves when the staged package
-is approved.
+**0.6.0 — uniform runtime `StoreDriver` drivers, BIGINT and lease-lock probes.**
+The repository is **public** (`ShingWong/sure-store`). `0.5.0` added
+`joins`/`filters` to the reference renderer; `0.6.0` adds the runtime
+`StoreDriver` surface across `drivers/node-sqlite` (0.2.0), `drivers/turso`
+(0.1.0) and `drivers/pg` (0.1.0), with measured exact-64-bit-integer and atomic
+upsert lease-lock probes. No contract fact changed, so `specVersion` stays
+0.3.0; npm's `latest` tag moves when the staged package is approved.
 
 The tables were kept private while they were still moving: a public contract
 that changes weekly teaches consumers to pin a snapshot and stop reading it.

@@ -1,6 +1,6 @@
 {
   "name": "@shing.wong/sure-store",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Engine-agnostic storage contract: dialect tables, escape vocabulary and a verification suite shared by sure-mail, sure-factor, memeng and pai-core.",
   "license": "MIT",
   "publishConfig": {
@@ -35,8 +35,10 @@
     "verify:resolver": "node --experimental-strip-types verification/run-behaviour.mjs --self-check",
     "test": "node --test test/*.test.mjs",
     "ci": "npm run security:check && npm run check:contracts && npm run check:fixtures && npm test && npm run verify && npm run verify:python && npm run verify:resolver",
-    "build": "tsc -p tsconfig.build.json && tsc -p drivers/node-sqlite/tsconfig.build.json",
+    "build": "tsc -p tsconfig.build.json && tsc -p drivers/node-sqlite/tsconfig.build.json && tsc -p drivers/turso/tsconfig.build.json && tsc -p drivers/pg/tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json",
+    "test:drivers": "npm test --workspaces --if-present",
+    "verify:live": "node --experimental-strip-types verification/live/bigint-roundtrip.mjs && node --experimental-strip-types verification/live/lease-lock-upsert.mjs",
     "prepack": "npm run build",
     "verify:behaviour:all": "node --experimental-strip-types verification/run-behaviour.mjs --require-all",
     "check:fixtures": "node verification/validate-fixtures.mjs",

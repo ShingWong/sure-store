@@ -49,3 +49,24 @@ export type { AffinityRule } from "./canonical.ts";
 export { canonicalType } from "./canonical.ts";
 export type { ContractDocument } from "./load.ts";
 export { loadDocument } from "./load.ts";
+
+export type {
+  BindingExpectation,
+  BindingFacts,
+  StoreDriver,
+  StoreExecuteResult,
+  StoreExecutor,
+  StoreTransaction,
+  StoreValue,
+} from "./driver.ts";
+export {
+  assertBindingFacts,
+  normalizeExecuteResult,
+  parseSchemaVersionRow,
+  readBinding,
+  readSchemaVersion,
+  renderSchemaVersionRead,
+  renderSchemaVersionWrite,
+  transactionStatements,
+  writeSchemaVersion,
+} from "./driver.ts";

@@ -1,0 +1,39 @@
+{
+  "name": "@shing.wong/sure-store-driver-pg",
+  "version": "0.1.0",
+  "description": "PostgreSQL (pg) driver for @shing.wong/sure-store \u2014 the positional-dollar binding, single-connection transactions and runtime StoreDriver",
+  "license": "MIT",
+  "publishConfig": {
+    "access": "public"
+  },
+  "author": "ShingWong",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ShingWong/sure-store.git",
+    "directory": "drivers/pg"
+  },
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=22.5.0"
+  },
+  "dependencies": {
+    "@shing.wong/sure-store": "^0.6.0",
+    "pg": "^8.23.1"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "test": "node --test test/*.test.mjs"
+  },
+  "devDependencies": {
+    "@shing.wong/sure-store": "file:../.."
+  }
+}

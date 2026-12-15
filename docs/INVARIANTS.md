@@ -1,7 +1,7 @@
 # sure-store — invariant spec
 
 > Status: specified
-> Owner: sure-store owner-agent · Version: 0.1.0 · License: MIT
+> Owner: sure-store owner-agent · Version: 0.2.0 · License: MIT
 > Depends on: `contracts/engines.json` (specVersion 0.3.0) and the fixture format
 > (`formatVersion: 1`) · Consumers: sure-mail, sure-factor, memeng, pai-core,
 > sun-portal, sure-document
@@ -81,8 +81,10 @@ product domains, product data and consumer schemas do not.
 |---|---|---|---|
 | `contracts/engines.json` | `specVersion` 0.3.0 | JSON: `specVersion`, `typeAxis`, `engines.<engine>`, `bindings.<binding>` | every consumer, every language |
 | `verification/fixtures/*.json` | `formatVersion` 1, `specVersion` 0.3.0 | JSON cases with inputs and machine-readable checks | every renderer and runner |
-| `@shing.wong/sure-store` | 0.5.0 | ESM entry, `.d.ts`, `./contracts`, `./spec`; ships fixtures and docs | sure-factor, pai-core, sure-document |
-| `@shing.wong/sure-store-driver-node-sqlite` | 0.1.0 | driver object (`all`/`run`/`exec`/`close`) over one binding | consumers using `node:sqlite` |
+| `@shing.wong/sure-store` | 0.6.0 | ESM entry, `.d.ts`, `./contracts`, `./spec`; runtime `StoreDriver` types/helpers; ships fixtures and docs | sure-factor, pai-core, sure-document, sure-accounting |
+| `@shing.wong/sure-store-driver-node-sqlite` | 0.2.0 | raw `Queryable` + runtime `StoreDriver` over the `node:sqlite` binding | consumers using `node:sqlite` |
+| `@shing.wong/sure-store-driver-turso` | 0.1.0 | raw `Queryable` + runtime `StoreDriver` over `@tursodatabase/database/compat` | consumers using Turso |
+| `@shing.wong/sure-store-driver-pg` | 0.1.0 | raw async `Queryable` + runtime `StoreDriver` over `pg`, with single-connection transactions | consumers using PostgreSQL |
 | `components/*.yaml` + `components/fixtures/*.golden.json` | catalog format | sure-factor catalog YAML with the 0.6 document-part extension; published sure-ui blocks only | sure-factor generator, sun-portal |
 | refusal taxonomy | proposed 1.0 | stable `SURE_STORE_*` codes plus a human message | all callers |
 
@@ -124,8 +126,9 @@ recorded as `OPEN-SURE-STORE-014`, not claimed as enforced.
   when a v1 runner can ignore them without misreading anything.
 - The npm package version is independent of `specVersion`. The package must state
   which `specVersion` it ships; `loadDocument().specVersion` is authoritative.
-  The current 0.5.0 package ships spec 0.3.0; the driver declares `^0.3.0`. The
-  skew is recorded as `OPEN-SURE-STORE-005`.
+  The current 0.6.0 package ships spec 0.3.0; the drivers declare `^0.6.0`
+  (package version). The package-to-spec mapping is still recorded as
+  `OPEN-SURE-STORE-005`.
 
 ## 5. Invariants
 
@@ -149,6 +152,7 @@ recorded as `OPEN-SURE-STORE-014`, not claimed as enforced.
 | `SURE-STORE-016` | Every refusal carries a stable machine-readable code plus a human message; a refusal is never an uncaught `TypeError`, an empty string or a silently skipped case. | safety | runtime errors + negative tests | [render errors](../impl/ts/render.ts), [introspection errors](../impl/ts/introspect.ts), [type errors](../impl/ts/canonical.ts), [fail-closed fixtures](../verification/fixtures/render.json) | specified |
 | `SURE-STORE-017` | A verification runner reports a non-run as SKIPPED with a reason; SKIP is never counted as PASS, and a required-engine CI run fails when a driver or server is absent. | process | runner counters + CI `--require-all` | [behaviour runner](../verification/run-behaviour.mjs), [CI workflow](../.github/workflows/ci.yml), [Python runner](../verification/python/run_fixtures.py) | tested |
 | `SURE-STORE-018` | `components/fixtures/*.golden.json` are synthetic: seeded, labelled synthetic, invented names, round amounts, future dates, and no real identifiers or product data. | security | synthetic policy + golden replay + tests | [synthetic policy](../verification/components/synthetic.mjs), [component tests](../test/components.test.mjs), [catalog runner](../verification/run-components.mjs) | hardened |
+| `SURE-STORE-019` | Every runtime `StoreDriver` adapter exposes the uniform surface (`query`, `execute`, `withTransaction`, `schemaVersion`, `close`, `engineName`/`bindingName`) derived from the contract; PostgreSQL transactions bind one connection; exact 64-bit integers round-trip without precision loss; atomic lease-lock upsert works on all three engines. | compat | driver conformance tests + live probes | [driver types/helpers](../impl/ts/driver.ts), [node-sqlite driver](../drivers/node-sqlite/README.md), [turso driver](../drivers/turso/README.md), [pg driver](../drivers/pg/README.md), [bigint probe](../verification/live/bigint-roundtrip.mjs), [lease lock probe](../verification/live/lease-lock-upsert.mjs) | tested |
 
 ### Measured surface and probe coverage
 
@@ -165,6 +169,7 @@ reviewer can see where the measurement chain is complete and where it is not.
 | introspection statements | `engines.<e>.introspection` | [introspect-sqlite.mjs](../verification/live/introspect-sqlite.mjs), [introspect-postgres.sh](../verification/live/introspect-postgres.sh) | sqlite + postgres; Turso absent on purpose (`OPEN-SURE-STORE-002`) |
 | canonical type axis | `typeAxis`, `engines.<e>.types.canonical` | [types.json](../verification/fixtures/types.json), [spec/06](../spec/06-canonical-types.md) | partial — the 21-type Postgres measurement has a record but no dedicated probe file |
 | binding params and result envelope | `bindings.<binding>.*` | [stmt-shape.cjs](../verification/live/stmt-shape.cjs), [stmt-shape-pg-driver.cjs](../verification/live/stmt-shape-pg-driver.cjs) | covered |
+| exact 64-bit integer boundary and lease-lock upsert | `typeAxis` bigint, `dml.onConflictDoUpdate` | [bigint-roundtrip.mjs](../verification/live/bigint-roundtrip.mjs), [lease-lock-upsert.mjs](../verification/live/lease-lock-upsert.mjs) | covered on sqlite 3.54.1, Turso 3.50.4 and PostgreSQL 16.16 |
 | fixture format | `formatVersion`, `specVersion` | [validate-fixtures.mjs](../verification/validate-fixtures.mjs), [fixture-format tests](../test/fixture-format.test.mjs) | enforced in CI |
 
 ### Invariant detail (when needed)
@@ -388,8 +393,9 @@ shared CI workflow's non-MIT SPDX header was corrected to MIT during hub review
 | coverage | matrix matches catalogs and evidence resolves | `npm run verify:coverage` | yes |
 | security | content and history scan | `npm run security:check` | yes |
 | package | compiled entry and shipped contract/fixtures | `npm run build` + `test/package.test.mjs` | package job |
+| runtime drivers | uniform `StoreDriver`, exact BIGINT, single-connection pg transactions | `npm run build && npm run test:drivers` | driver job |
 | browser | document-part structure, accessibility, demo | `npm run verify:browser` | not in default `ci` |
-| live | measured facts against real engines | `verification/live/*` | **no** (`OPEN-SURE-STORE-001`) |
+| live | measured facts against real engines | `npm run verify:live`; `verification/live/*` | behaviour job (two 0.6.0 probes) |
 | adversarial | unknown engine, undeclared config, unresolved path, bad fixture, bad driver | negative fixtures/tests above | yes |
 
 `hardened` requires a passing automated check that runs in CI, plus a negative
@@ -401,11 +407,11 @@ though the probes exist.
 
 | ID | Question | Owner | Due |
 |---|---|---|---|
-| `OPEN-SURE-STORE-001` | Live probes are not in `npm run ci` or the CI workflow; raw output is not stored and there is no machine mapping from fact to probe. Add a provenance gate or a probe manifest. | sure-store | next contract release |
+| `OPEN-SURE-STORE-001` | Live probes are not in `npm run ci` (the dependency-free gate); the CI `behaviour` job runs `npm run verify:live`, but raw output is not stored and there is no machine mapping from every fact to a probe. Add a provenance gate or probe manifest. | sure-store | next contract release |
 | `OPEN-SURE-STORE-002` | Turso introspection is deliberately undeclared and unmeasured. Record the refusal and the trigger that would add it; do not infer it from sqlite. | sure-store | before any consumer needs it |
 | `OPEN-SURE-STORE-003` | `verification/live/postgres.sql` still shows `GENERATED ALWAYS AS IDENTITY` and `to_tsquery`, while the contract declares `BY DEFAULT` and `plainto_tsquery`. Replace or annotate the stale probe and record raw output. | sure-store | next contract release |
 | `OPEN-SURE-STORE-004` | Fail-open defaults in the reference renderer: `ftsConfig` returns `""` without a default, `quoteIdent` defaults to `"`, and `getEngine` checks only presence. Add stable codes and negative tests. | sure-store | next minor |
-| `OPEN-SURE-STORE-005` | Version identities diverge: package 0.5.0 ships spec 0.3.0, the driver declares `^0.3.0`, and there is no deprecation field or breaking-change detector. Define the package-to-spec mapping and the deprecation schema. | sure-store | next release |
+| `OPEN-SURE-STORE-005` | Version identities diverge: package 0.6.0 ships spec 0.3.0, the drivers declare `^0.6.0` package version, and there is no deprecation field or breaking-change detector. Define the package-to-spec mapping and the deprecation schema. | sure-store | next release |
 | `OPEN-SURE-STORE-006` | Injection boundary is not enforced for identifiers: `renderFtsDdl` and `renderSearch` concatenate caller-supplied names, `select` and `orderBy`; only introspection quotes. Define and test the trusted-identifier API, or add a quoting helper. | sure-store | before 1.0 |
 | `OPEN-SURE-STORE-007` | Single-source gaps: `render.ts` hard-codes the `sync: "core"` SQL and the FTS `coalesce`/`||` expression; `spec/02` duplicates the contract matrix with no drift check. Move the facts or add a drift test. | sure-store | next minor |
 | `OPEN-SURE-STORE-008` | No automated check that the repository holds no consumer schema; fixture inputs use message-shaped names and `components/coverage.json` names consumer catalog entries. Decide whether illustrative names are permitted and state the rule. | sure-store | before 1.0 |
@@ -415,10 +421,10 @@ though the probes exist.
 | `OPEN-SURE-STORE-012` | Determinism is pinned by exact fixtures but not property-tested; `localeCompare` table sorting may vary by locale/ICU. Add a repeat/property test and a locale-independent sort. | sure-store | next minor |
 | `OPEN-SURE-STORE-013` | `engines.schema.json` allows partial engine entries (`additionalProperties: true`, many optional blocks) and its `conformance` enum omits the `Declared` level. Tighten or document the optional semantics. | sure-store | next contract minor |
 | `OPEN-SURE-STORE-014` | Refusals have stable prose but no machine-readable codes. Add the `SURE_STORE_*` taxonomy and update negative tests to assert codes, not message substrings. | sure-store | next minor |
-| `OPEN-SURE-STORE-015` | This environment had no live Turso driver or Postgres server, so the live probes were not re-run; 31 behavioural cases skipped locally. No new dialect facts were added. Re-run the probes where the engines are available and record the output. | sure-store | before accepting this spec |
 
 ## 12. Change log
 
 | Date | Change | Version |
 |---|---|---|
 | 2026-11-30 | Initial invariant spec: 18 invariants, 15 OPEN items, evidence map and versioning rules. | 0.1.0 |
+| 2026-12-15 | 0.6.0 runtime drivers (`drivers/turso`, `drivers/pg`, `StoreDriver` in node-sqlite), `SURE-STORE-019`, live BIGINT/lease-lock probes; closed `OPEN-SURE-STORE-015` after running live probes on SQLite 3.54.1, Turso 3.50.4 and PostgreSQL 16.16. | 0.2.0 |

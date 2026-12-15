@@ -6,6 +6,37 @@ MIT. No runtime dependency beyond node's own `node:sqlite` and the contract
 package.
 
 ```js
+import { openDriver } from "@shing.wong/sure-store-driver-node-sqlite";
+
+const db = await openDriver();          // in-memory; pass { path } for a real store
+await db.execute("CREATE TABLE t (id INTEGER PRIMARY KEY, name TEXT)");
+await db.execute("INSERT INTO t (name) VALUES (?)", ["a"]);
+console.log(await db.query("SELECT id, name FROM t")); // [ { id: 1n, name: 'a' } ]
+await db.close();
+```
+
+## Uniform runtime `StoreDriver`
+
+`openDriver({ path?, readOnly? })` returns the shared runtime interface:
+`query`, `execute`, `withTransaction`, `schemaVersion`, `close`, and
+`engineName`/`bindingName` read from `bindings["node:sqlite"]`.
+
+- Exact integers: `StoreDriver.query` enables `setReadBigInts(true)` so INTEGER
+  values return as exact JavaScript `bigint` instead of throwing/rounding past
+  `Number.MAX_SAFE_INTEGER`.
+- `execute` returns `{ affectedRows, insertId }` normalised from the contract's
+  `changes` / `lastInsertRowid`.
+- `withTransaction(fn)` uses the declared `BEGIN IMMEDIATE` / `COMMIT` /
+  `ROLLBACK` statements on this connection.
+- `schemaVersion()` reads `PRAGMA user_version`; `schemaVersion(n)` writes it.
+
+## Raw conformance surface
+
+`open(path?, options?)` is the low-level binding surface (`all`/`run`/`exec`/
+`close`) used by the shared fixture runner, preserving node:sqlite's own
+envelope:
+
+```js
 import { open } from "@shing.wong/sure-store-driver-node-sqlite";
 
 const db = open();                      // in-memory; pass a path for a real store
@@ -57,6 +88,7 @@ the shared runner rather than by a bespoke test suite:
 ```bash
 npm run build -w @shing.wong/sure-store-driver-node-sqlite
 node verification/run-behaviour.mjs --driver node:sqlite=drivers/node-sqlite/dist/index.js
+node --test drivers/node-sqlite/test/*.test.mjs
 ```
 
 `--driver` names a binding and a path; the runner loads it and keeps its own
