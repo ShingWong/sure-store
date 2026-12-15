@@ -44,7 +44,8 @@
     "check:fixtures": "node verification/validate-fixtures.mjs",
     "verify:python": "python3 verification/python/run_fixtures.py",
     "demos:document-parts": "node verification/document-parts.mjs --write-demos",
-    "verify:browser": "SURE_STORE_BROWSER=1 node --test verification/document-parts.browser.test.mjs"
+    "verify:browser": "SURE_STORE_BROWSER=1 node --test verification/document-parts.browser.test.mjs",
+    "prepare": "npm run build"
   },
   "keywords": [
     "sqlite",
