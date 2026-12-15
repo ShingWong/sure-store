@@ -1,0 +1,60 @@
+# SPDX-License-Identifier: MIT
+name: approval-banner
+description: Approval decision banner with a title, explanation, requester context and approve/reject actions.
+tier: prototype
+parameters:
+  fields:
+    - name: title
+      type: text
+      required: true
+    - name: message
+      type: text
+      required: false
+    - name: status
+      type: text
+      required: false
+    - name: onAction
+      type: text
+      required: false
+  submitLabel:
+    en: Approve
+    es: Aprobar
+    fr: Approuver
+  cancelLabel:
+    en: Reject
+    es: Rechazar
+    fr: Rejeter
+behavior:
+  notificationModes: [inline, toast]
+  audio: { errorBell: false, successChime: true }
+  voiceHelp: true
+  autoFocus: false
+  confirmBeforeCancel: false
+sure_ui: [regions, form, buttons]
+cssClasses:
+  form: sure-form
+  root: sure-panel
+  title: sure-form__title
+  message: sure-note
+  actions: sure-form__actions
+  approve: btn-primary
+  reject: btn-secondary
+fixture:
+  input:
+    synthetic: true
+    seed: 20261119
+    generatedAt: '2026-11-19'
+    status: pending
+    title: 'Test approval request'
+    message: 'Test request awaits approval.'
+    requester: 'Test Requester'
+    actions:
+      - id: approve
+        label: 'Test Approve'
+      - id: reject
+        label: 'Test Reject'
+  expect:
+    html_contains: ['Test approval request', 'Test request awaits approval.', 'Test Requester', 'Test Approve', 'Test Reject']
+    classes_required: ['sure-panel', 'sure-form__title', 'sure-note', 'btn-primary']
+example:
+  usage: Show an approval banner for a pending journal with approve and reject actions.

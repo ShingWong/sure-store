@@ -1,6 +1,6 @@
 /**
  * Document-part validation, transcribed from the PUBLISHED
- * `@shing.wong/sure-factor@0.6.0` `dist/catalog.js` and `dist/types.d.ts`.
+ * `@shing.wong/sure-factor@0.8.0` `dist/catalog.js` and `dist/types.d.ts`.
  *
  * sure-store's gate jobs install nothing, so we cannot import sure-factor at
  * run time. This module is a literal transcription of the published shapes,
@@ -8,8 +8,8 @@
  *
  *   - COMPONENT_FAMILIES / DATA_SHAPES / ComponentData / ComponentPrint /
  *     ComponentFixture come from `dist/types.d.ts`;
- *   - projectionRefs / validateDocumentPart come from `dist/catalog.js`;
- *   - COMPONENTS comes from `@shing.wong/sure-ui@0.3.6` `dist/compose.js`.
+ *   - validateDocumentPart comes from `dist/catalog.js`;
+ *   - COMPONENTS comes from `@shing.wong/sure-ui@0.5.0` `dist/compose.js`.
  *
  * `test/components.test.mjs` pins the transcribed behaviour with the exact
  * guard examples from the published code, so a silent drift in this copy is
@@ -17,15 +17,16 @@
  * this gate answers the sure-store question "do our entries satisfy it?".
  */
 
-/** The closed set of document-part families (sure-factor 0.6.0). */
+/** The closed set of document-part families (sure-factor 0.8.0). */
 export const COMPONENT_FAMILIES = ["structure", "data", "figure"];
-/** The closed set of data shapes (sure-factor 0.6.0). */
+/** The closed set of data shapes (sure-factor 0.8.0). */
 export const DATA_SHAPES = ["record", "rows", "series", "none", "derived"];
-/** Published sure-ui 0.3.6 COMPONENTS — the only blocks an entry may declare. */
+/** Published sure-ui 0.5.0 COMPONENTS — the only blocks an entry may declare. */
 export const COMPONENTS = [
   "auth", "buttons", "composites", "crud", "dialog", "document", "figure",
   "footer", "form", "markdown", "menu", "modal", "page", "regions", "search",
-  "sessions", "sidepanel", "status", "table", "toast",
+  "sessions", "settings", "sidepanel", "status", "table", "tabs", "toast",
+  "num", "tree-table",
   "mail-action-bar", "mail-compose", "mail-folder-tree",
   "mail-list", "mail-search", "mail-thread",
 ];
@@ -41,14 +42,14 @@ const NON_PROJECTIONS = new Set([
   "totals", "F", "P",
 ]);
 
-/** True when an entry opts into the document-part extension. */
+/** True when an entry opts into the document-part extension (sure-factor 0.8.0:
+ *  a `fixture` alone belongs to a generic catalog component, not a report). */
 export function isDocumentPart(component) {
   return (
     component.family !== undefined ||
     component.data !== undefined ||
     component.print !== undefined ||
-    component.guards !== undefined ||
-    component.fixture !== undefined
+    component.guards !== undefined
   );
 }
 
@@ -126,7 +127,26 @@ export function validateDocumentPart(component) {
 /** cssClasses value → the sure-ui family whose block must style it. */
 export function familyOf(cssClass) {
   const first = String(cssClass).split(/\s+/)[0];
-  if (first.startsWith("sure-")) return first.slice(5).split(/[-_]/)[0];
+  const alias = [
+    [/^sure-tree-table(?:\b|__|--)/, "tree-table"],
+    [/^sure-num(?:\b|__|--)/, "num"],
+    [/^sure-(?:row-actions|toggle|nav__)/, "composites"],
+    [/^visually-hidden$/, "composites"],
+    [/^sure-(?:toolbar|filters|note|panel|help)(?:\b|__|--)/, "regions"],
+    [/^sure-session(?:-|$)/, "sessions"],
+  ];
+  for (const [pattern, fam] of alias) if (pattern.test(first)) return fam;
+  if (first.startsWith("sure-")) {
+    const known = [...COMPONENTS]
+      .filter((fam) =>
+        first === `sure-${fam}` ||
+        first.startsWith(`sure-${fam}__`) ||
+        first.startsWith(`sure-${fam}--`) ||
+        first.startsWith(`sure-${fam}-`))
+      .sort((a, b) => b.length - a.length);
+    if (known[0]) return known[0];
+    return first.slice(5).split(/[-_]/)[0];
+  }
   if (first.startsWith("btn-")) return "buttons";
   if (first.startsWith("msg-")) return "sessions";
   return null;

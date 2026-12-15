@@ -463,6 +463,63 @@
       ],
       "note": null,
       "status": "green"
+    },
+    {
+      "id": "tree-table",
+      "source": "sure-store",
+      "tier": "prototype",
+      "client": [
+        "sure-store:test/generic-components.test.mjs#generic component client render coverage"
+      ],
+      "browser": [
+        "sure-store:verification/generic-components.browser.test.mjs#generic component browser coverage"
+      ],
+      "a11y": [
+        "sure-store:verification/generic-components.browser.test.mjs#Accessibility invariant"
+      ],
+      "demo": [
+        "sure-store:components/demos/tree-table.html"
+      ],
+      "note": null,
+      "status": "green"
+    },
+    {
+      "id": "approval-banner",
+      "source": "sure-store",
+      "tier": "prototype",
+      "client": [
+        "sure-store:test/generic-components.test.mjs#generic component client render coverage"
+      ],
+      "browser": [
+        "sure-store:verification/generic-components.browser.test.mjs#generic component browser coverage"
+      ],
+      "a11y": [
+        "sure-store:verification/generic-components.browser.test.mjs#Accessibility invariant"
+      ],
+      "demo": [
+        "sure-store:components/demos/approval-banner.html"
+      ],
+      "note": null,
+      "status": "green"
+    },
+    {
+      "id": "split-line-editor",
+      "source": "sure-store",
+      "tier": "prototype",
+      "client": [
+        "sure-store:test/generic-components.test.mjs#generic component client render coverage"
+      ],
+      "browser": [
+        "sure-store:verification/generic-components.browser.test.mjs#generic component browser coverage"
+      ],
+      "a11y": [
+        "sure-store:verification/generic-components.browser.test.mjs#Accessibility invariant"
+      ],
+      "demo": [
+        "sure-store:components/demos/split-line-editor.html"
+      ],
+      "note": null,
+      "status": "green"
     }
   ]
 }

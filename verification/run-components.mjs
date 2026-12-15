@@ -1,11 +1,12 @@
 // sure-store — catalog component verification.
 //
-// Replays the five document-part entries in components/*.yaml: validates the
-// published sure-factor 0.6 extension keys, checks the sure-factor template
-// coverage from sure-ui 0.3.6, enforces the synthetic-fixture policy, runs the
-// guards against each fixture, and compares the derived facts with the
-// committed golden in components/fixtures/<name>.golden.json. A drift in an
-// entry (or in a golden) fails loudly.
+// Replays the document-part entries and the generic catalog components in
+// components/*.yaml: validates the published sure-factor 0.8 / sure-ui 0.5
+// shapes, checks template/class coverage, enforces the synthetic-fixture
+// policy, runs document guards (or generic balance/tree facts), and compares
+// the derived facts with the committed golden in
+// components/fixtures/<name>.golden.json. A drift in an entry (or in a golden)
+// fails loudly.
 //
 // Dependency-free: the CI gate job installs nothing. The validation logic in
 // verification/components/ is a transcription of the published packages and
@@ -58,21 +59,15 @@ const EXPECTED = [
   "document-keyvalue",
   "document-schedule",
   "document-graphic",
+  "tree-table",
+  "split-line-editor",
+  "approval-banner",
 ];
 
 const digest = (value) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 
-function buildGolden(component, problems) {
+function checkFixtureShape(component, problems) {
   const label = component.name || "unnamed";
-  const required = ["family", "data", "print", "guards", "fixture", "sure_ui", "cssClasses"];
-  for (const key of required) {
-    if (component[key] === undefined) problems.push(`${label}: missing required key "${key}"`);
-  }
-  if (!isDocumentPart(component)) problems.push(`${label}: not a document part`);
-
-  for (const i of validateDocumentPart(component)) problems.push(`${label}: ${i.code}: ${i.message}`);
-  for (const i of registryIssues(component)) problems.push(`${label}: ${i.code}: ${i.message}`);
-
   const input = component.fixture?.input;
   const expect = component.fixture?.expect;
   if (!input || typeof input !== "object" || Array.isArray(input)) {
@@ -82,6 +77,34 @@ function buildGolden(component, problems) {
     problems.push(`${label}: fixture.expect must be a mapping`);
   }
   for (const i of syntheticIssues(input)) problems.push(`${label}: ${i}`);
+  return { input, expect };
+}
+
+function checkHtmlContains(label, input, expect, problems) {
+  const haystack = input ? `${fixtureStrings(input)}\n${fixtureAmounts(input).join("\n")}` : "";
+  for (const needle of expect?.html_contains ?? []) {
+    if (typeof needle !== "string" || !haystack.includes(needle)) {
+      problems.push(`${label}: expect.html_contains "${needle}" is not derivable from the fixture`);
+    }
+  }
+}
+
+function buildGolden(component, problems) {
+  if (isDocumentPart(component)) return buildDocumentGolden(component, problems);
+  return buildGenericGolden(component, problems);
+}
+
+function buildDocumentGolden(component, problems) {
+  const label = component.name || "unnamed";
+  const required = ["family", "data", "print", "guards", "fixture", "sure_ui", "cssClasses"];
+  for (const key of required) {
+    if (component[key] === undefined) problems.push(`${label}: missing required key "${key}"`);
+  }
+
+  for (const i of validateDocumentPart(component)) problems.push(`${label}: ${i.code}: ${i.message}`);
+  for (const i of registryIssues(component)) problems.push(`${label}: ${i.code}: ${i.message}`);
+
+  const { input, expect } = checkFixtureShape(component, problems);
 
   const guards = component.guards ?? [];
   const projection = component.data?.projection ?? [];
@@ -112,12 +135,7 @@ function buildGolden(component, problems) {
     problems.push(`${label}: expect.pages must be a positive integer`);
   }
 
-  const haystack = input ? `${fixtureStrings(input)}\n${fixtureAmounts(input).join("\n")}` : "";
-  for (const needle of expect?.html_contains ?? []) {
-    if (typeof needle !== "string" || !haystack.includes(needle)) {
-      problems.push(`${label}: expect.html_contains "${needle}" is not derivable from the fixture`);
-    }
-  }
+  checkHtmlContains(label, input, expect, problems);
 
   const replay = {
     row_count: count,
@@ -142,6 +160,100 @@ function buildGolden(component, problems) {
       data: component.data,
       print: component.print,
       guards: component.guards,
+      fixture: component.fixture,
+      sure_ui: component.sure_ui,
+      cssClasses: component.cssClasses,
+    }),
+  };
+}
+
+function buildGenericGolden(component, problems) {
+  const label = component.name || "unnamed";
+  const required = ["name", "description", "tier", "parameters", "behavior", "sure_ui", "cssClasses", "fixture"];
+  for (const key of required) {
+    if (component[key] === undefined) problems.push(`${label}: missing required key "${key}"`);
+  }
+  if (!["vibe", "prototype", "production"].includes(component.tier)) {
+    problems.push(`${label}: tier "${component.tier}" is not vibe, prototype or production`);
+  }
+  if (!component.cssClasses || typeof component.cssClasses !== "object" || Array.isArray(component.cssClasses) || Object.keys(component.cssClasses).length === 0) {
+    problems.push(`${label}: cssClasses must be a non-empty mapping`);
+  }
+
+  for (const i of validateDocumentPart(component)) problems.push(`${label}: ${i.code}: ${i.message}`);
+  for (const i of registryIssues(component)) problems.push(`${label}: ${i.code}: ${i.message}`);
+
+  const { input, expect } = checkFixtureShape(component, problems);
+  const count = input ? rowCount(input) : 0;
+  if (expect?.row_count !== undefined && expect.row_count !== count) {
+    problems.push(`${label}: expect.row_count ${expect.row_count} != fixture rows ${count}`);
+  }
+  checkHtmlContains(label, input, expect, problems);
+
+  const declaredClasses = new Set(
+    Object.values(component.cssClasses ?? {}).flatMap((value) => String(value).split(/\s+/).filter(Boolean)),
+  );
+  const requiredClasses = expect?.classes_required ?? [];
+  if (!Array.isArray(requiredClasses)) {
+    problems.push(`${label}: fixture.expect.classes_required must be a list`);
+  } else {
+    for (const cls of requiredClasses) {
+      if (typeof cls !== "string" || !declaredClasses.has(cls)) {
+        problems.push(`${label}: expected class "${cls}" is not declared in cssClasses`);
+      }
+    }
+  }
+
+  const replay = {
+    row_count: count,
+    amounts: input ? fixtureAmounts(input) : [],
+    html_contains: expect?.html_contains ?? [],
+    classes_ok: true,
+  };
+
+  if (expect?.balanced !== undefined) {
+    const rows = Array.isArray(input?.rows) ? input.rows : [];
+    const cents = (key) =>
+      rows.reduce((total, row) => total + Math.round(Number(row?.[key] ?? 0) * 100), 0);
+    const debitCents = cents("debit");
+    const creditCents = cents("credit");
+    const balanced = debitCents === creditCents;
+    if (expect.balanced !== balanced) {
+      problems.push(`${label}: expect.balanced ${expect.balanced} != computed balance ${balanced} (debit ${debitCents / 100}, credit ${creditCents / 100})`);
+    }
+    replay.balanced = balanced;
+    replay.debit_total = debitCents / 100;
+    replay.credit_total = creditCents / 100;
+  }
+
+  if (expect?.root_count !== undefined) {
+    const rows = Array.isArray(input?.rows) ? input.rows : [];
+    const rootCount = rows.filter(
+      (row) => row?.parent_id === null || row?.parent_id === undefined || row?.parent_id === "",
+    ).length;
+    if (expect.root_count !== rootCount) {
+      problems.push(`${label}: expect.root_count ${expect.root_count} != computed ${rootCount}`);
+    }
+    replay.root_count = rootCount;
+  }
+
+  return {
+    name: component.name,
+    kind: "component",
+    description: component.description,
+    tier: component.tier,
+    parameters: component.parameters,
+    behavior: component.behavior,
+    sure_ui: component.sure_ui,
+    cssClasses: component.cssClasses,
+    fixture: component.fixture,
+    replay,
+    contractDigest: digest({
+      kind: "component",
+      description: component.description,
+      tier: component.tier,
+      parameters: component.parameters,
+      behavior: component.behavior,
       fixture: component.fixture,
       sure_ui: component.sure_ui,
       cssClasses: component.cssClasses,

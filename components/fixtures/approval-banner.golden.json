@@ -1,0 +1,116 @@
+{
+  "name": "approval-banner",
+  "kind": "component",
+  "description": "Approval decision banner with a title, explanation, requester context and approve/reject actions.",
+  "tier": "prototype",
+  "parameters": {
+    "fields": [
+      {
+        "name": "title",
+        "type": "text",
+        "required": true
+      },
+      {
+        "name": "message",
+        "type": "text",
+        "required": false
+      },
+      {
+        "name": "status",
+        "type": "text",
+        "required": false
+      },
+      {
+        "name": "onAction",
+        "type": "text",
+        "required": false
+      }
+    ],
+    "submitLabel": {
+      "en": "Approve",
+      "es": "Aprobar",
+      "fr": "Approuver"
+    },
+    "cancelLabel": {
+      "en": "Reject",
+      "es": "Rechazar",
+      "fr": "Rejeter"
+    }
+  },
+  "behavior": {
+    "notificationModes": [
+      "inline",
+      "toast"
+    ],
+    "audio": {
+      "errorBell": false,
+      "successChime": true
+    },
+    "voiceHelp": true,
+    "autoFocus": false,
+    "confirmBeforeCancel": false
+  },
+  "sure_ui": [
+    "regions",
+    "form",
+    "buttons"
+  ],
+  "cssClasses": {
+    "form": "sure-form",
+    "root": "sure-panel",
+    "title": "sure-form__title",
+    "message": "sure-note",
+    "actions": "sure-form__actions",
+    "approve": "btn-primary",
+    "reject": "btn-secondary"
+  },
+  "fixture": {
+    "input": {
+      "synthetic": true,
+      "seed": 20261119,
+      "generatedAt": "2026-11-19",
+      "status": "pending",
+      "title": "Test approval request",
+      "message": "Test request awaits approval.",
+      "requester": "Test Requester",
+      "actions": [
+        {
+          "id": "approve",
+          "label": "Test Approve"
+        },
+        {
+          "id": "reject",
+          "label": "Test Reject"
+        }
+      ]
+    },
+    "expect": {
+      "html_contains": [
+        "Test approval request",
+        "Test request awaits approval.",
+        "Test Requester",
+        "Test Approve",
+        "Test Reject"
+      ],
+      "classes_required": [
+        "sure-panel",
+        "sure-form__title",
+        "sure-note",
+        "btn-primary"
+      ]
+    }
+  },
+  "replay": {
+    "row_count": 0,
+    "amounts": [],
+    "html_contains": [
+      "Test approval request",
+      "Test request awaits approval.",
+      "Test Requester",
+      "Test Approve",
+      "Test Reject"
+    ],
+    "classes_ok": true
+  },
+  "contractDigest": "3b75301759ec8af68ea63bf36625d62cdebcee99496d853414600922de34d4cd"
+}

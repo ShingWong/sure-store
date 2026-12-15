@@ -1,0 +1,423 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: MIT -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>approval-banner — sure-store catalog component</title>
+<style>@layer sure.tokens, sure.components, sure.mobile;
+
+@layer sure.tokens {
+:root {
+  /* Typography contract (all sure-ui themes declare these). */
+  --font-body: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  --font-size: 100%;
+  --line-height: 1.6;
+  /* Document typography stacks — print metrics live in SURE_TYPOGRAPHY (TS). */
+  --sure-font-h1: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --sure-font-h2: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --sure-font-body: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --sure-font-caption: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --sure-font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  /* Native controls (date pickers, scrollbars) follow the theme. */
+  color-scheme: light;
+  --nord0: #2e3440;
+  --nord1: #3b4252;
+  --nord2: #434c5e;
+  --nord3: #4c566a;
+  --nord4: #767f94;
+  --nord5: #e5e9f0;
+  --nord6: #eceff4;
+  --nord7: #8fbcbb;
+  --nord8: #88c0d0;
+  --nord9: #81a1c1;
+  --nord10: #5e81ac;
+  --nord11: #bf616a;
+  --nord12: #d08770;
+  --nord13: #ebcb8b;
+  --nord14: #a3be8c;
+  --nord15: #b48ead;
+
+  /* Generic aliases: the same names in every theme, so an app can style
+     itself with var(--bg) and still follow whichever theme is active. */
+  --bg: var(--nord6);
+  --surface: var(--nord6);
+  --text: var(--nord0);
+  --muted: var(--nord3);
+  --border: var(--nord4);
+  --accent: #415e9c;
+  --error: var(--nord11);
+  --success: var(--nord14);
+  --highlight: var(--nord5);
+  --warn: var(--nord13);
+
+  /* Status inks: text that reads on a 10% tint of its status colour (alerts,
+     badges). The status hues are mid-tone, so as text they land at 1.7–3.2:1
+     on a near-white page. Each ink is its hue darkened until it clears 4.5:1,
+     verified in index.test.ts. */
+  --error-ink: #86444a;
+  --success-ink: #525f46;
+  --accent-ink: #4d6174;
+  --warn-ink: #6a5b3f;
+  --on-accent: #fff;
+  --primary: var(--nord9);
+  --primary-hover: var(--nord8);
+  --primary-ink: var(--nord0);
+  --toast-bg: var(--nord0);
+  --toast-ink: var(--nord6);
+  --on-error: #fff;
+  --on-success: var(--text);
+  --table-header: var(--nord5);
+  --table-header-ink: var(--nord0);
+  --table-hover: var(--nord6);
+  --field: #fff;
+  --focus: var(--nord9);
+  --sidepanel-bg: #fff;
+  --sidepanel-ink: var(--nord0);
+  --status-bg: var(--nord0);
+  --status-ink: var(--nord6);
+}
+}
+
+@layer sure.components {
+
+
+*, *::before, *::after { box-sizing: border-box; }
+
+/* ── Form ── */
+/* Layout knobs, declared here so a theme is self-contained and a product only
+   ever overrides a value (never a class):
+     --sure-form-max-width   width cap; set to none for a wide grouped form
+     --sure-form-columns     columns per section (set on a section or the form)
+     --sure-form-field-span  columns one field occupies (set on a field) */
+.sure-form {
+  --sure-form-max-width: 480px;
+  --sure-form-columns: 1;
+  --sure-form-field-span: 1;
+  max-width: var(--sure-form-max-width);
+}
+  .sure-form__title { margin: 0 0 1rem; font-size: 1.125rem; font-weight: 700; color: var(--text); }
+  .sure-form__actions { display: flex; gap: 0.5rem; margin-top: 1rem; align-items: center; }
+
+.sure-form__field { margin-bottom: 1rem; }
+
+/* ── Grouped forms ──
+   A section lays its fields out in columns; the column count comes from
+   --sure-form-columns (set per section, or once on the form). Fields line up
+   both ways:
+     vertical   label / control / message are the section's shared row tracks
+                (subgrid), so every label sits on one baseline and every control
+                on the next, whatever the label length;
+     horizontal each field spans --sure-form-field-span columns (default 1), so
+                one control can be widened without breaking the grid.
+   The message row is reserved even when empty, so an error appearing does not
+   push the next row down. */
+.sure-form__group {
+  display: grid;
+  grid-template-columns: repeat(var(--sure-form-columns), minmax(0, 1fr));
+  gap: 0.5rem 1rem;
+  margin-bottom: 1.5rem;
+}
+.sure-form__group > .sure-form__title { grid-column: 1 / -1; margin: 0 0 0.25rem; font-size: 0.95rem; }
+.sure-form__group > .sure-form__field {
+  margin-bottom: 0;
+  grid-column: span var(--sure-form-field-span);
+}
+@supports (grid-template-rows: subgrid) {
+  .sure-form__group > .sure-form__field {
+    display: grid;
+    grid-template-rows: subgrid;
+    grid-row: span 3;
+    align-content: start;
+  }
+  .sure-form__group > .sure-form__field > .sure-form__message { margin-top: 0.25rem; }
+}
+/* Narrow screens: one column, whatever --sure-form-columns says. The rule is
+   on the grid rather than the variable so it wins without !important. */
+@media (max-width: 48rem) {
+  .sure-form__group { grid-template-columns: minmax(0, 1fr); }
+  .sure-form__group > .sure-form__field { grid-column: 1 / -1; }
+}
+@supports not (grid-template-rows: subgrid) {
+  /* Fallback: bottom-align each grid row so controls still line up, even
+     though labels of different heights start at different points. */
+  .sure-form__group { align-items: end; }
+  .sure-form__group > .sure-form__field { margin-bottom: 0.75rem; }
+}
+.sure-form__message { display: block; min-height: 1.25rem; }
+.sure-form__label {
+  display: block; margin-bottom: 0.25rem;
+  font-weight: 600; color: var(--text);
+  font-size: 0.875rem;
+}
+.sure-form input, .sure-form select, .sure-form textarea {
+  width: 100%; padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border); border-radius: 6px;
+  font-size: 1rem; color: var(--text);
+  background: var(--field); transition: border-color 0.15s;
+}
+.sure-form input:focus, .sure-form select:focus, .sure-form textarea:focus {
+  outline: none; border-color: var(--focus); box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus) 20%, transparent);
+}
+.sure-form__error {
+  display: block; margin-top: 0.25rem;
+  font-size: 0.8rem; color: var(--error);
+}
+.sure-form__help {
+  display: block; margin-top: 0.25rem;
+  font-size: 0.8rem; color: var(--muted);
+}
+.sure-form input[aria-invalid="true"] { border-color: var(--error); }
+  .btn-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.75rem;
+    height: 1.75rem;
+    padding: 0;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    background: transparent;
+    color: inherit;
+    font-size: 1rem;
+    line-height: 1;
+    cursor: pointer;
+  }
+  .btn-icon:hover { background: var(--highlight); }
+  .btn-icon:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* ── Buttons ── */
+.btn-primary {
+  display: inline-flex; align-items: center; gap: 0.5rem;
+  padding: 0.5rem 1.25rem; border: none; border-radius: 6px;
+  font-size: 0.9rem; font-weight: 600; cursor: pointer;
+  color: var(--primary-ink); background: var(--primary);
+  transition: background 0.15s;
+}
+.btn-primary:hover { background: var(--primary-hover); }
+.btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.btn-secondary {
+  display: inline-flex; align-items: center; gap: 0.5rem;
+  padding: 0.5rem 1.25rem; border: 1px solid var(--border); border-radius: 6px;
+  font-size: 0.9rem; font-weight: 500; cursor: pointer;
+  color: var(--text); background: transparent;
+  transition: background 0.15s;
+}
+.btn-secondary:hover { background: var(--highlight); }
+
+  /* ── Page regions ──
+     Layout for the parts of a page that are not the page itself: a region
+     wrapper, a toolbar above it, a filter row, a quiet note, a help panel.
+     Promoted from the management console, which carried all of this privately
+     — these patterns are not console-specific and a second consumer would
+     otherwise copy them again. */
+
+  .sure-toolbar {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 1rem; flex-wrap: wrap; margin-bottom: 0.75rem;
+  }
+  .sure-toolbar h2 { margin: 0; }
+
+  .sure-filters { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+  .sure-filters input,
+  .sure-filters select {
+    width: 100%; box-sizing: border-box;
+    padding: 0.45rem 0.55rem;
+    border: 1px solid var(--border); border-radius: 4px;
+    font: inherit; background: var(--surface); color: var(--text);
+  }
+
+  .sure-note { font-size: 0.82rem; opacity: 0.75; margin: 0.5rem 0; }
+
+  .sure-panel {
+    margin-top: 1rem; padding: 0.75rem 1rem;
+    border: 1px solid var(--border); border-radius: 6px;
+    background: var(--surface);
+  }
+
+  .sure-help {
+    margin: 0.5rem 0 1rem;
+    border: 1px solid var(--border); border-radius: 6px;
+    background: var(--highlight);
+  }
+  .sure-help__title {
+    margin: 0; padding: 0.5rem 0.75rem; font-size: 0.95rem;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface); border-radius: 6px 6px 0 0;
+  }
+  .sure-help__item { padding: 0.4rem 0.75rem; border-bottom: 1px solid var(--highlight); }
+  .sure-help__item:last-child { border-bottom: none; }
+  .sure-help__summary { cursor: pointer; font-size: 0.85rem; }
+  .sure-help__summary code,
+  .sure-help__example code {
+    background: var(--highlight); padding: 0.05rem 0.3rem; border-radius: 3px;
+  }
+  .sure-help__details { margin: 0.35rem 0 0; font-size: 0.82rem; opacity: 0.85; }
+  .sure-help__example { margin: 0.3rem 0 0; font-size: 0.8rem; }
+  
+
+/* Typography consumption — the theme decides the stack and scale; these
+   rules are what actually apply them. Kept identical in every theme so a
+   runtime swap never drops the base typography. */
+html { font-size: var(--font-size, 100%); }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-body);
+  line-height: var(--line-height, 1.6);
+}
+code, pre { font-family: var(--font-mono); }
+}
+
+@layer sure.mobile {
+
+
+/* ── Mobile & touch ─────────────────────────────────────────────── */
+@media (max-width: 640px) {
+  .sure-form, .sure-modal__form, .sure-auth__form { max-width: 100%; }
+  .sure-auth__form { padding: 1.25rem; }
+  .side-panel { width: min(320px, 100vw); }
+  .sure-dialog-overlay { padding: 0.5rem; }
+  .sure-dialog { max-width: calc(100vw - 1rem); }
+  .toast { max-width: calc(100vw - 2rem); }
+  .sure-form__actions, .sure-row-actions { flex-wrap: wrap; }
+  .sure-table__cell, .sure-table__header { padding: 0.5rem 0.4rem; }
+}
+
+@media (hover: none) {
+  .message .msg-actions { display: flex; }
+  .sure-session-item .sure-session-actions { display: flex; }
+}
+
+@media (pointer: coarse) {
+  .btn-primary, .btn-secondary, .btn-icon,
+  .sure-auth__btn, .sure-auth__btn--social,
+  .sure-nav__item, .sure-menu__item,
+  .sure-session-item, .side-panel__item { min-height: 44px; }
+  .btn-icon { width: 44px; height: 44px; }
+  .sure-form input, .sure-form select, .sure-form textarea,
+  .sure-modal__form input, .sure-modal__form select, .sure-modal__form textarea,
+  .sure-auth__input, .sure-search__input,
+  .sure-filters input, .sure-filters select { min-height: 44px; }
+  .sure-dialog__resize--e, .sure-dialog__resize--w { width: 16px; }
+  .sure-dialog__resize--n, .sure-dialog__resize--s { height: 16px; }
+  .sure-dialog__resize--ne, .sure-dialog__resize--nw,
+  .sure-dialog__resize--se, .sure-dialog__resize--sw { width: 24px; height: 24px; }
+}
+
+}
+</style>
+<style>body{margin:0;padding:2rem;background:#f4f4f4} #app{margin:0 auto;max-width:900px}</style>
+</head>
+<body>
+
+<div id="app"></div>
+<script type="module">
+// Generated by sure-factor from catalog/approval-banner.yaml.
+// Component: approval-banner — approval banner, no framework, no dependencies.
+const ROOT_CLASS = "sure-panel";
+const TITLE_CLASS = "sure-form__title";
+const MESSAGE_CLASS = "sure-note";
+const ACTIONS_CLASS = "sure-form__actions";
+const APPROVE_CLASS = "btn-primary";
+const REJECT_CLASS = "btn-secondary";
+const ACTION_CLASS = "btn-secondary";
+/** Minimal element factory. Children may be nodes, strings, numbers, or nested arrays. */
+export function h(tag, props, ...children) {
+    const el = document.createElement(tag);
+    if (props) {
+        for (const [key, value] of Object.entries(props)) {
+            if (value === null || value === undefined || value === false)
+                continue;
+            if (key === 'class')
+                el.className = String(value);
+            else if (key === 'text' || key === 'textContent')
+                el.textContent = String(value);
+            else if (key === 'dataset' && value && typeof value === 'object')
+                Object.assign(el.dataset, value);
+            else if (key.startsWith('on') && typeof value === 'function')
+                el.addEventListener(key.slice(2).toLowerCase(), value);
+            else if (key === 'style' && typeof value === 'object' && value !== null)
+                Object.assign(el.style, value);
+            else if (key === 'value' && (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement))
+                el.value = String(value);
+            else if (key === 'checked' && el instanceof HTMLInputElement)
+                el.checked = Boolean(value);
+            else if (value === true)
+                el.setAttribute(key, '');
+            else
+                el.setAttribute(key, String(value));
+        }
+    }
+    const add = (child) => {
+        if (child === null || child === undefined || typeof child === 'boolean' || child === '')
+            return;
+        if (Array.isArray(child)) {
+            for (const c of child)
+                add(c);
+            return;
+        }
+        el.appendChild(typeof child === 'string' || typeof child === 'number' ? document.createTextNode(String(child)) : child);
+    };
+    for (const child of children)
+        add(child);
+    return el;
+}
+export function renderApprovalBanner(options) {
+    const root = h('section', {
+        class: ROOT_CLASS,
+        role: 'region',
+        'aria-label': options.title,
+        'data-status': options.status ?? 'pending',
+    });
+    root.appendChild(h('h2', { class: TITLE_CLASS }, options.title));
+    if (options.message)
+        root.appendChild(h('p', { class: MESSAGE_CLASS }, options.message));
+    if (options.requester)
+        root.appendChild(h('p', { class: MESSAGE_CLASS, 'data-role': 'requester' }, options.requester));
+    const actions = options.actions ?? [
+        { id: 'approve', label: 'Approve', kind: 'approve' },
+        { id: 'reject', label: 'Reject', kind: 'reject' },
+    ];
+    const bar = h('div', { class: ACTIONS_CLASS });
+    for (const action of actions) {
+        const kind = action.kind ?? (action.id === 'reject' ? 'reject' : 'approve');
+        const buttonClass = kind === 'approve' ? APPROVE_CLASS : kind === 'reject' ? REJECT_CLASS : ACTION_CLASS;
+        bar.appendChild(h('button', {
+            type: 'button',
+            class: buttonClass,
+            disabled: action.disabled === true,
+            onclick: () => {
+                action.onClick?.();
+                options.onAction?.(action.id);
+            },
+        }, action.label));
+    }
+    root.appendChild(bar);
+    return root;
+}
+export const CSS_CLASSES = {
+    "form": "sure-form",
+    "root": "sure-panel",
+    "title": "sure-form__title",
+    "message": "sure-note",
+    "actions": "sure-form__actions",
+    "approve": "btn-primary",
+    "reject": "btn-secondary"
+};
+export default renderApprovalBanner;
+
+const data = {"synthetic":true,"seed":20261119,"generatedAt":"2026-11-19","status":"pending","title":"Test approval request","message":"Test request awaits approval.","requester":"Test Requester","actions":[{"id":"approve","label":"Test Approve"},{"id":"reject","label":"Test Reject"}]};
+document.getElementById('app').appendChild(renderApprovalBanner({
+  title: data.title,
+  message: data.message,
+  status: data.status,
+  requester: data.requester,
+  actions: data.actions
+}));
+</script>
+</body>
+</html>

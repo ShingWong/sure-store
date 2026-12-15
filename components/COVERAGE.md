@@ -30,6 +30,9 @@ an honest gap, not a pass. **Phase D is not green until every row is green.**
 | `document-schedule` | sure-store | prototype | ✓ | ✓ | ✓ | ✓ | green |
 | `document-table` | sure-store | prototype | ✓ | ✓ | ✓ | ✓ | green |
 | `document-totals` | sure-store | prototype | ✓ | ✓ | ✓ | ✓ | green |
+| `tree-table` | sure-store | prototype | ✓ | ✓ | ✓ | ✓ | green |
+| `approval-banner` | sure-store | prototype | ✓ | ✓ | ✓ | ✓ | green |
+| `split-line-editor` | sure-store | prototype | ✓ | ✓ | ✓ | ✓ | green |
 
 ## Evidence
 
@@ -176,3 +179,21 @@ an honest gap, not a pass. **Phase D is not green until every row is green.**
 - **browser:** sure-store:verification/document-parts.browser.test.mjs#document part browser coverage
 - **a11y:** sure-store:verification/document-parts.browser.test.mjs#Accessibility invariant
 - **demo:** sure-store:components/demos/document-totals.html
+
+### tree-table
+- **client:** sure-store:test/generic-components.test.mjs#generic component client render coverage
+- **browser:** sure-store:verification/generic-components.browser.test.mjs#generic component browser coverage
+- **a11y:** sure-store:verification/generic-components.browser.test.mjs#Accessibility invariant
+- **demo:** sure-store:components/demos/tree-table.html
+
+### approval-banner
+- **client:** sure-store:test/generic-components.test.mjs#generic component client render coverage
+- **browser:** sure-store:verification/generic-components.browser.test.mjs#generic component browser coverage
+- **a11y:** sure-store:verification/generic-components.browser.test.mjs#Accessibility invariant
+- **demo:** sure-store:components/demos/approval-banner.html
+
+### split-line-editor
+- **client:** sure-store:test/generic-components.test.mjs#generic component client render coverage
+- **browser:** sure-store:verification/generic-components.browser.test.mjs#generic component browser coverage
+- **a11y:** sure-store:verification/generic-components.browser.test.mjs#Accessibility invariant
+- **demo:** sure-store:components/demos/split-line-editor.html

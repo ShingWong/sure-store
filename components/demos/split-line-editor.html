@@ -1,0 +1,711 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: MIT -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>split-line-editor — sure-store catalog component</title>
+<style>@layer sure.tokens, sure.components, sure.mobile;
+
+@layer sure.tokens {
+:root {
+  /* Typography contract (all sure-ui themes declare these). */
+  --font-body: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  --font-size: 100%;
+  --line-height: 1.6;
+  /* Document typography stacks — print metrics live in SURE_TYPOGRAPHY (TS). */
+  --sure-font-h1: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --sure-font-h2: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --sure-font-body: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --sure-font-caption: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --sure-font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  /* Native controls (date pickers, scrollbars) follow the theme. */
+  color-scheme: light;
+  --nord0: #2e3440;
+  --nord1: #3b4252;
+  --nord2: #434c5e;
+  --nord3: #4c566a;
+  --nord4: #767f94;
+  --nord5: #e5e9f0;
+  --nord6: #eceff4;
+  --nord7: #8fbcbb;
+  --nord8: #88c0d0;
+  --nord9: #81a1c1;
+  --nord10: #5e81ac;
+  --nord11: #bf616a;
+  --nord12: #d08770;
+  --nord13: #ebcb8b;
+  --nord14: #a3be8c;
+  --nord15: #b48ead;
+
+  /* Generic aliases: the same names in every theme, so an app can style
+     itself with var(--bg) and still follow whichever theme is active. */
+  --bg: var(--nord6);
+  --surface: var(--nord6);
+  --text: var(--nord0);
+  --muted: var(--nord3);
+  --border: var(--nord4);
+  --accent: #415e9c;
+  --error: var(--nord11);
+  --success: var(--nord14);
+  --highlight: var(--nord5);
+  --warn: var(--nord13);
+
+  /* Status inks: text that reads on a 10% tint of its status colour (alerts,
+     badges). The status hues are mid-tone, so as text they land at 1.7–3.2:1
+     on a near-white page. Each ink is its hue darkened until it clears 4.5:1,
+     verified in index.test.ts. */
+  --error-ink: #86444a;
+  --success-ink: #525f46;
+  --accent-ink: #4d6174;
+  --warn-ink: #6a5b3f;
+  --on-accent: #fff;
+  --primary: var(--nord9);
+  --primary-hover: var(--nord8);
+  --primary-ink: var(--nord0);
+  --toast-bg: var(--nord0);
+  --toast-ink: var(--nord6);
+  --on-error: #fff;
+  --on-success: var(--text);
+  --table-header: var(--nord5);
+  --table-header-ink: var(--nord0);
+  --table-hover: var(--nord6);
+  --field: #fff;
+  --focus: var(--nord9);
+  --sidepanel-bg: #fff;
+  --sidepanel-ink: var(--nord0);
+  --status-bg: var(--nord0);
+  --status-ink: var(--nord6);
+}
+}
+
+@layer sure.components {
+
+
+*, *::before, *::after { box-sizing: border-box; }
+
+/* ── Form ── */
+/* Layout knobs, declared here so a theme is self-contained and a product only
+   ever overrides a value (never a class):
+     --sure-form-max-width   width cap; set to none for a wide grouped form
+     --sure-form-columns     columns per section (set on a section or the form)
+     --sure-form-field-span  columns one field occupies (set on a field) */
+.sure-form {
+  --sure-form-max-width: 480px;
+  --sure-form-columns: 1;
+  --sure-form-field-span: 1;
+  max-width: var(--sure-form-max-width);
+}
+  .sure-form__title { margin: 0 0 1rem; font-size: 1.125rem; font-weight: 700; color: var(--text); }
+  .sure-form__actions { display: flex; gap: 0.5rem; margin-top: 1rem; align-items: center; }
+
+.sure-form__field { margin-bottom: 1rem; }
+
+/* ── Grouped forms ──
+   A section lays its fields out in columns; the column count comes from
+   --sure-form-columns (set per section, or once on the form). Fields line up
+   both ways:
+     vertical   label / control / message are the section's shared row tracks
+                (subgrid), so every label sits on one baseline and every control
+                on the next, whatever the label length;
+     horizontal each field spans --sure-form-field-span columns (default 1), so
+                one control can be widened without breaking the grid.
+   The message row is reserved even when empty, so an error appearing does not
+   push the next row down. */
+.sure-form__group {
+  display: grid;
+  grid-template-columns: repeat(var(--sure-form-columns), minmax(0, 1fr));
+  gap: 0.5rem 1rem;
+  margin-bottom: 1.5rem;
+}
+.sure-form__group > .sure-form__title { grid-column: 1 / -1; margin: 0 0 0.25rem; font-size: 0.95rem; }
+.sure-form__group > .sure-form__field {
+  margin-bottom: 0;
+  grid-column: span var(--sure-form-field-span);
+}
+@supports (grid-template-rows: subgrid) {
+  .sure-form__group > .sure-form__field {
+    display: grid;
+    grid-template-rows: subgrid;
+    grid-row: span 3;
+    align-content: start;
+  }
+  .sure-form__group > .sure-form__field > .sure-form__message { margin-top: 0.25rem; }
+}
+/* Narrow screens: one column, whatever --sure-form-columns says. The rule is
+   on the grid rather than the variable so it wins without !important. */
+@media (max-width: 48rem) {
+  .sure-form__group { grid-template-columns: minmax(0, 1fr); }
+  .sure-form__group > .sure-form__field { grid-column: 1 / -1; }
+}
+@supports not (grid-template-rows: subgrid) {
+  /* Fallback: bottom-align each grid row so controls still line up, even
+     though labels of different heights start at different points. */
+  .sure-form__group { align-items: end; }
+  .sure-form__group > .sure-form__field { margin-bottom: 0.75rem; }
+}
+.sure-form__message { display: block; min-height: 1.25rem; }
+.sure-form__label {
+  display: block; margin-bottom: 0.25rem;
+  font-weight: 600; color: var(--text);
+  font-size: 0.875rem;
+}
+.sure-form input, .sure-form select, .sure-form textarea {
+  width: 100%; padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border); border-radius: 6px;
+  font-size: 1rem; color: var(--text);
+  background: var(--field); transition: border-color 0.15s;
+}
+.sure-form input:focus, .sure-form select:focus, .sure-form textarea:focus {
+  outline: none; border-color: var(--focus); box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus) 20%, transparent);
+}
+.sure-form__error {
+  display: block; margin-top: 0.25rem;
+  font-size: 0.8rem; color: var(--error);
+}
+.sure-form__help {
+  display: block; margin-top: 0.25rem;
+  font-size: 0.8rem; color: var(--muted);
+}
+.sure-form input[aria-invalid="true"] { border-color: var(--error); }
+  .btn-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.75rem;
+    height: 1.75rem;
+    padding: 0;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    background: transparent;
+    color: inherit;
+    font-size: 1rem;
+    line-height: 1;
+    cursor: pointer;
+  }
+  .btn-icon:hover { background: var(--highlight); }
+  .btn-icon:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* ── Buttons ── */
+.btn-primary {
+  display: inline-flex; align-items: center; gap: 0.5rem;
+  padding: 0.5rem 1.25rem; border: none; border-radius: 6px;
+  font-size: 0.9rem; font-weight: 600; cursor: pointer;
+  color: var(--primary-ink); background: var(--primary);
+  transition: background 0.15s;
+}
+.btn-primary:hover { background: var(--primary-hover); }
+.btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.btn-secondary {
+  display: inline-flex; align-items: center; gap: 0.5rem;
+  padding: 0.5rem 1.25rem; border: 1px solid var(--border); border-radius: 6px;
+  font-size: 0.9rem; font-weight: 500; cursor: pointer;
+  color: var(--text); background: transparent;
+  transition: background 0.15s;
+}
+.btn-secondary:hover { background: var(--highlight); }
+
+/* ── Table ── */
+.sure-table { width: 100%; border-collapse: collapse; }
+.sure-table__header {
+  text-align: left; padding: 0.75rem 1rem;
+  background: var(--table-header); color: var(--table-header-ink);
+  font-weight: 600; font-size: 0.8rem; text-transform: uppercase;
+  border-bottom: 2px solid var(--border);
+}
+.sure-table__cell { padding: 0.75rem 1rem; border-bottom: 1px solid var(--highlight); }
+.sure-table tr:hover .sure-table__cell { background: var(--table-hover); }
+.sure-table__error { color: var(--error); font-size: 0.8rem; }
+.sure-table__help { color: var(--muted); font-size: 0.8rem; }
+
+  /* ── Small composites ── */
+
+  .sure-toggle-group { display: flex; gap: 1rem; flex-wrap: wrap; }
+  .sure-toggle {
+    display: flex; align-items: center; gap: 0.35rem;
+    text-transform: capitalize;
+  }
+  .sure-row-actions { display: flex; gap: 0.4rem; flex-wrap: wrap; }
+
+  .sure-nav__item {
+    background: transparent;
+    border: 1px solid transparent;
+    color: inherit;
+    padding: 0.35rem 0.75rem;
+    border-radius: 4px;
+    cursor: pointer;
+    font: inherit;
+  }
+  /* Derived from the theme's own text colour so it reads on a light or a dark
+     background. A hardcoded white tint is invisible on a light theme. */
+  .sure-nav__item:hover { background: color-mix(in srgb, var(--text) 8%, transparent); }
+  .sure-nav__item--active { background: var(--accent); border-color: var(--bg); }
+
+  /* ── State hooks & utilities ── */
+
+  .sure-table tr.is-selected { background: var(--border); }
+
+  .visually-hidden {
+    position: absolute; width: 1px; height: 1px;
+    overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
+  }
+  
+
+/* Typography consumption — the theme decides the stack and scale; these
+   rules are what actually apply them. Kept identical in every theme so a
+   runtime swap never drops the base typography. */
+html { font-size: var(--font-size, 100%); }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-body);
+  line-height: var(--line-height, 1.6);
+}
+code, pre { font-family: var(--font-mono); }
+  /* ── Numeric alignment (accounting) ── */
+  .sure-num { font-variant-numeric: tabular-nums; text-align: right; }
+}
+
+@layer sure.mobile {
+
+
+/* ── Mobile & touch ─────────────────────────────────────────────── */
+@media (max-width: 640px) {
+  .sure-form, .sure-modal__form, .sure-auth__form { max-width: 100%; }
+  .sure-auth__form { padding: 1.25rem; }
+  .side-panel { width: min(320px, 100vw); }
+  .sure-dialog-overlay { padding: 0.5rem; }
+  .sure-dialog { max-width: calc(100vw - 1rem); }
+  .toast { max-width: calc(100vw - 2rem); }
+  .sure-form__actions, .sure-row-actions { flex-wrap: wrap; }
+  .sure-table__cell, .sure-table__header { padding: 0.5rem 0.4rem; }
+}
+
+@media (hover: none) {
+  .message .msg-actions { display: flex; }
+  .sure-session-item .sure-session-actions { display: flex; }
+}
+
+@media (pointer: coarse) {
+  .btn-primary, .btn-secondary, .btn-icon,
+  .sure-auth__btn, .sure-auth__btn--social,
+  .sure-nav__item, .sure-menu__item,
+  .sure-session-item, .side-panel__item { min-height: 44px; }
+  .btn-icon { width: 44px; height: 44px; }
+  .sure-form input, .sure-form select, .sure-form textarea,
+  .sure-modal__form input, .sure-modal__form select, .sure-modal__form textarea,
+  .sure-auth__input, .sure-search__input,
+  .sure-filters input, .sure-filters select { min-height: 44px; }
+  .sure-dialog__resize--e, .sure-dialog__resize--w { width: 16px; }
+  .sure-dialog__resize--n, .sure-dialog__resize--s { height: 16px; }
+  .sure-dialog__resize--ne, .sure-dialog__resize--nw,
+  .sure-dialog__resize--se, .sure-dialog__resize--sw { width: 24px; height: 24px; }
+}
+
+}
+</style>
+<style>body{margin:0;padding:2rem;background:#f4f4f4} #app{margin:0 auto;max-width:900px}</style>
+</head>
+<body>
+
+<div id="app"></div>
+<script type="module">
+// Generated by sure-factor from catalog/split-line-editor.yaml.
+// Component: split-line-editor — balanced journal line editor, no framework.
+//
+// Each line has an account, memo, debit and credit. Totals are computed in
+// integer cents; submit is disabled while debits and credits differ.
+const FORM_CLASS = "sure-form";
+const TABLE_CLASS = "sure-table";
+const HEADER_CLASS = "sure-table__header";
+const CELL_CLASS = "sure-table__cell";
+const ROW_CLASS = "sure-table__row";
+const TOTAL_CLASS = "sure-table--total";
+const NUM_CLASS = "sure-num";
+const ACTIONS_CLASS = "sure-row-actions";
+const SUBMIT_CLASS = "btn-primary";
+const CANCEL_CLASS = "btn-secondary";
+const ERROR_CLASS = "sure-table__error";
+/** Minimal element factory. Children may be nodes, strings, numbers, or nested arrays. */
+export function h(tag, props, ...children) {
+    const el = document.createElement(tag);
+    if (props) {
+        for (const [key, value] of Object.entries(props)) {
+            if (value === null || value === undefined || value === false)
+                continue;
+            if (key === 'class')
+                el.className = String(value);
+            else if (key === 'text' || key === 'textContent')
+                el.textContent = String(value);
+            else if (key === 'dataset' && value && typeof value === 'object')
+                Object.assign(el.dataset, value);
+            else if (key.startsWith('on') && typeof value === 'function')
+                el.addEventListener(key.slice(2).toLowerCase(), value);
+            else if (key === 'style' && typeof value === 'object' && value !== null)
+                Object.assign(el.style, value);
+            else if (key === 'value' && (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement))
+                el.value = String(value);
+            else if (key === 'checked' && el instanceof HTMLInputElement)
+                el.checked = Boolean(value);
+            else if (value === true)
+                el.setAttribute(key, '');
+            else
+                el.setAttribute(key, String(value));
+        }
+    }
+    const add = (child) => {
+        if (child === null || child === undefined || typeof child === 'boolean' || child === '')
+            return;
+        if (Array.isArray(child)) {
+            for (const c of child)
+                add(c);
+            return;
+        }
+        el.appendChild(typeof child === 'string' || typeof child === 'number' ? document.createTextNode(String(child)) : child);
+    };
+    for (const child of children)
+        add(child);
+    return el;
+}
+function toCents(value) {
+    if (typeof value === 'number')
+        return Math.round((Number.isFinite(value) ? value : 0) * 100);
+    const text = String(value ?? '').trim().replace(/,/g, '');
+    if (text === '')
+        return 0;
+    const n = Number(text);
+    return Number.isFinite(n) ? Math.round(n * 100) : 0;
+}
+export function splitTotals(lines) {
+    const debit = lines.reduce((sum, line) => sum + toCents(line.debit), 0);
+    const credit = lines.reduce((sum, line) => sum + toCents(line.credit), 0);
+    return { debit: debit / 100, credit: credit / 100, difference: (debit - credit) / 100, balanced: debit === credit };
+}
+export function isBalanced(lines) {
+    return splitTotals(lines).balanced;
+}
+export function renderSplitLineEditor(options = {}) {
+    const lines = (options.lines ?? [{ accountCode: '', memo: '', debit: 0, credit: 0 }]).map((line) => ({ ...line }));
+    const readOnly = options.readOnly === true;
+    const form = h('form', { class: FORM_CLASS, 'aria-label': 'Journal lines', novalidate: true });
+    const table = h('table', { class: TABLE_CLASS });
+    const thead = h('thead', null, h('tr', null, h('th', { class: HEADER_CLASS, scope: 'col' }, 'Account'), h('th', { class: HEADER_CLASS, scope: 'col' }, 'Memo'), h('th', { class: HEADER_CLASS + ' ' + NUM_CLASS, scope: 'col' }, 'Debit'), h('th', { class: HEADER_CLASS + ' ' + NUM_CLASS, scope: 'col' }, 'Credit'), h('th', { class: HEADER_CLASS, scope: 'col' }, '')));
+    const tbody = h('tbody');
+    const totals = splitTotals(lines);
+    const footer = h('tfoot');
+    const totalRow = h('tr', { class: ROW_CLASS });
+    totalRow.appendChild(h('td', { class: CELL_CLASS + ' ' + TOTAL_CLASS, colspan: 2 }, 'Total'));
+    const debitTotal = h('td', { class: CELL_CLASS + ' ' + TOTAL_CLASS + ' ' + NUM_CLASS }, totals.debit.toFixed(2));
+    const creditTotal = h('td', { class: CELL_CLASS + ' ' + TOTAL_CLASS + ' ' + NUM_CLASS }, totals.credit.toFixed(2));
+    const diffCell = h('td', { class: CELL_CLASS + ' ' + TOTAL_CLASS + (totals.balanced ? ' ' + NUM_CLASS : ' ' + ERROR_CLASS) }, totals.balanced ? 'Balanced' : totals.difference.toFixed(2));
+    totalRow.appendChild(debitTotal);
+    totalRow.appendChild(creditTotal);
+    totalRow.appendChild(diffCell);
+    footer.appendChild(totalRow);
+    const submit = h('button', { type: 'submit', class: SUBMIT_CLASS, disabled: !totals.balanced || readOnly }, 'Post');
+    const actions = h('div', { class: ACTIONS_CLASS });
+    const refresh = () => {
+        const next = splitTotals(lines);
+        debitTotal.textContent = next.debit.toFixed(2);
+        creditTotal.textContent = next.credit.toFixed(2);
+        diffCell.textContent = next.balanced ? 'Balanced' : next.difference.toFixed(2);
+        diffCell.className = CELL_CLASS + ' ' + TOTAL_CLASS + (next.balanced ? ' ' + NUM_CLASS : ' ' + ERROR_CLASS);
+        submit.disabled = !next.balanced || readOnly;
+        options.onChange?.(lines.map((line) => ({ ...line })));
+    };
+    const addButton = h('button', { type: 'button', class: CANCEL_CLASS, disabled: readOnly, onclick: () => {
+            lines.push({ accountCode: '', memo: '', debit: 0, credit: 0 });
+            renderRows();
+            refresh();
+        } }, options.addLabel ?? 'Add line');
+    const renderRows = () => {
+        tbody.replaceChildren();
+        lines.forEach((line, index) => {
+            const row = h('tr', { class: ROW_CLASS });
+            const input = (value, onInput, type = 'text') => h('input', { type, value, disabled: readOnly, oninput: (event) => {
+                    onInput(event.target.value);
+                    refresh();
+                } });
+            const accountCell = h('td', { class: CELL_CLASS }, input(line.accountCode, (v) => { line.accountCode = v; }));
+            const memoCell = h('td', { class: CELL_CLASS }, input(line.memo ?? '', (v) => { line.memo = v; }));
+            const debitCell = h('td', { class: CELL_CLASS + ' ' + NUM_CLASS }, input(String(line.debit ?? ''), (v) => { line.debit = v; }, 'text'));
+            const creditCell = h('td', { class: CELL_CLASS + ' ' + NUM_CLASS }, input(String(line.credit ?? ''), (v) => { line.credit = v; }, 'text'));
+            const remove = h('button', { type: 'button', class: CANCEL_CLASS, disabled: readOnly || lines.length <= 1, onclick: () => {
+                    lines.splice(index, 1);
+                    renderRows();
+                    refresh();
+                } }, options.removeLabel ?? 'Remove');
+            row.appendChild(accountCell);
+            row.appendChild(memoCell);
+            row.appendChild(debitCell);
+            row.appendChild(creditCell);
+            row.appendChild(h('td', { class: CELL_CLASS }, remove));
+            tbody.appendChild(row);
+        });
+    };
+    renderRows();
+    table.appendChild(thead);
+    table.appendChild(tbody);
+    table.appendChild(footer);
+    form.appendChild(table);
+    actions.appendChild(addButton);
+    actions.appendChild(submit);
+    if (options.onCancel) {
+        actions.appendChild(h('button', { type: 'button', class: CANCEL_CLASS, disabled: readOnly, onclick: () => options.onCancel?.() }, 'Cancel'));
+    }
+    form.appendChild(actions);
+    form.addEventListener('submit', (event) => {
+        event.preventDefault();
+        const next = splitTotals(lines);
+        if (!next.balanced || readOnly)
+            return;
+        options.onSubmit?.(lines.map((line) => ({ ...line })));
+    });
+    return form;
+}
+export const GENERATED_FIELDS = [
+    {
+        "name": "id",
+        "label": "Id",
+        "group": null,
+        "control": "text",
+        "inputType": "number",
+        "type": "text",
+        "required": false,
+        "readOnly": true,
+        "secret": false,
+        "json": false,
+        "validation": {
+            "regex": null,
+            "minLength": null,
+            "maxLength": null
+        },
+        "sanitize": [
+            "trim",
+            "collapseWhitespace",
+            "normalize(NFKC)",
+            "stripControl",
+            "slice(0, maxLength)"
+        ],
+        "help": "",
+        "hints": {
+            "placeholder": "Enter text...",
+            "help": "",
+            "error": {
+                "format": "",
+                "required": "This field is required"
+            }
+        },
+        "source": {
+            "table": "journal_lines",
+            "column": "id"
+        }
+    },
+    {
+        "name": "account_code",
+        "label": "Account code",
+        "group": null,
+        "control": "text",
+        "inputType": "text",
+        "type": "account-code",
+        "required": false,
+        "readOnly": false,
+        "secret": false,
+        "json": false,
+        "validation": {
+            "regex": "^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$",
+            "minLength": null,
+            "maxLength": 32
+        },
+        "sanitize": [
+            "trim",
+            "uppercase",
+            "stripControl",
+            "normalize(NFKC)",
+            "slice(0, 32)"
+        ],
+        "help": "Chart-of-accounts code (letters, digits, dots, dashes or underscores)",
+        "hints": {
+            "placeholder": "1000-01",
+            "help": "Chart-of-accounts code (letters, digits, dots, dashes or underscores)",
+            "error": {
+                "format": "Use letters, digits, dots, dashes or underscores, starting with a letter or digit",
+                "required": "Account code is required"
+            }
+        },
+        "source": {
+            "table": "journal_lines",
+            "column": "account_code"
+        }
+    },
+    {
+        "name": "memo",
+        "label": "Memo",
+        "group": null,
+        "control": "text",
+        "inputType": "text",
+        "type": "text",
+        "required": false,
+        "readOnly": false,
+        "secret": false,
+        "json": false,
+        "validation": {
+            "regex": null,
+            "minLength": null,
+            "maxLength": null
+        },
+        "sanitize": [
+            "trim",
+            "collapseWhitespace",
+            "normalize(NFKC)",
+            "stripControl",
+            "slice(0, maxLength)"
+        ],
+        "help": "",
+        "hints": {
+            "placeholder": "Enter text...",
+            "help": "",
+            "error": {
+                "format": "",
+                "required": "This field is required"
+            }
+        },
+        "source": {
+            "table": "journal_lines",
+            "column": "memo"
+        }
+    },
+    {
+        "name": "debit_minor",
+        "label": "Debit minor",
+        "group": null,
+        "control": "text",
+        "inputType": "number",
+        "type": "money-minor",
+        "required": false,
+        "readOnly": false,
+        "secret": false,
+        "json": false,
+        "validation": {
+            "regex": "^-?\\d{1,19}$",
+            "minLength": null,
+            "maxLength": 20
+        },
+        "sanitize": [
+            "trim",
+            "stripControl",
+            "normalize(NFKC)",
+            "slice(0, 20)"
+        ],
+        "help": "Amount in minor units (for example cents); signs are allowed",
+        "hints": {
+            "placeholder": "0",
+            "help": "Amount in minor units (for example cents); signs are allowed",
+            "error": {
+                "format": "Must be a signed integer amount in minor units",
+                "required": "Amount is required"
+            }
+        },
+        "source": {
+            "table": "journal_lines",
+            "column": "debit_minor"
+        }
+    },
+    {
+        "name": "credit_minor",
+        "label": "Credit minor",
+        "group": null,
+        "control": "text",
+        "inputType": "number",
+        "type": "money-minor",
+        "required": false,
+        "readOnly": false,
+        "secret": false,
+        "json": false,
+        "validation": {
+            "regex": "^-?\\d{1,19}$",
+            "minLength": null,
+            "maxLength": 20
+        },
+        "sanitize": [
+            "trim",
+            "stripControl",
+            "normalize(NFKC)",
+            "slice(0, 20)"
+        ],
+        "help": "Amount in minor units (for example cents); signs are allowed",
+        "hints": {
+            "placeholder": "0",
+            "help": "Amount in minor units (for example cents); signs are allowed",
+            "error": {
+                "format": "Must be a signed integer amount in minor units",
+                "required": "Amount is required"
+            }
+        },
+        "source": {
+            "table": "journal_lines",
+            "column": "credit_minor"
+        }
+    },
+    {
+        "name": "balance_minor",
+        "label": "Balance minor",
+        "group": null,
+        "control": "text",
+        "inputType": "number",
+        "type": "money-minor",
+        "required": false,
+        "readOnly": false,
+        "secret": false,
+        "json": false,
+        "validation": {
+            "regex": "^-?\\d{1,19}$",
+            "minLength": null,
+            "maxLength": 20
+        },
+        "sanitize": [
+            "trim",
+            "stripControl",
+            "normalize(NFKC)",
+            "slice(0, 20)"
+        ],
+        "help": "Amount in minor units (for example cents); signs are allowed",
+        "hints": {
+            "placeholder": "0",
+            "help": "Amount in minor units (for example cents); signs are allowed",
+            "error": {
+                "format": "Must be a signed integer amount in minor units",
+                "required": "Amount is required"
+            }
+        },
+        "source": {
+            "table": "journal_lines",
+            "column": "balance_minor"
+        }
+    }
+];
+export const CSS_CLASSES = {
+    "form": "sure-form",
+    "table": "sure-table",
+    "header": "sure-table__header",
+    "row": "sure-table__row",
+    "cell": "sure-table__cell",
+    "total": "sure-table--total",
+    "num": "sure-num",
+    "actions": "sure-row-actions",
+    "submit": "btn-primary",
+    "cancel": "btn-secondary",
+    "error": "sure-table__error"
+};
+export default renderSplitLineEditor;
+
+const data = {"synthetic":true,"seed":20261119,"generatedAt":"2026-11-19","currency":"USD","rows":[{"id":1,"account_code":"1000","memo":"Test opening entry","debit":120,"credit":0},{"id":2,"account_code":"4000","memo":"Test balancing entry","debit":0,"credit":120}]};
+document.getElementById('app').appendChild(renderSplitLineEditor({
+  lines: (data.rows ?? []).map((row) => ({ accountCode: row.account_code, memo: row.memo, debit: row.debit, credit: row.credit }))
+}));
+</script>
+</body>
+</html>

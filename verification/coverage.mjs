@@ -88,6 +88,8 @@ function builtInEvidence(id) {
   }
 }
 
+const GENERIC_STORE_COMPONENTS = new Set(['tree-table', 'split-line-editor', 'approval-banner'])
+
 function documentEvidence(id) {
   return {
     client: ['sure-store:test/document-parts.test.mjs#document part client render coverage'],
@@ -98,9 +100,21 @@ function documentEvidence(id) {
   }
 }
 
+function genericComponentEvidence(id) {
+  return {
+    client: ['sure-store:test/generic-components.test.mjs#generic component client render coverage'],
+    browser: ['sure-store:verification/generic-components.browser.test.mjs#generic component browser coverage'],
+    a11y: ['sure-store:verification/generic-components.browser.test.mjs#Accessibility invariant'],
+    demo: [`sure-store:components/demos/${id}.html`],
+    note: null,
+  }
+}
+
 function buildRows() {
   return discovery().map((entry) => {
-    const evidence = entry.source === 'sure-store' ? documentEvidence(entry.id) : builtInEvidence(entry.id)
+    const evidence = entry.source === 'sure-store'
+      ? (GENERIC_STORE_COMPONENTS.has(entry.id) ? genericComponentEvidence(entry.id) : documentEvidence(entry.id))
+      : builtInEvidence(entry.id)
     const complete = ['client', 'browser', 'a11y', 'demo'].every((key) => evidence[key].length > 0)
     return {
       id: entry.id,

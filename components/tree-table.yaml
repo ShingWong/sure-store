@@ -1,0 +1,81 @@
+# SPDX-License-Identifier: MIT
+name: tree-table
+description: Hierarchical tree table for chart-of-accounts style rows with indented nodes, expandable groups and right-aligned numeric columns.
+tier: prototype
+parameters:
+  fields:
+    - name: rows
+      type: text
+      required: true
+    - name: columns
+      type: text
+      required: false
+    - name: onToggle
+      type: text
+      required: false
+    - name: onRowClick
+      type: text
+      required: false
+  submitLabel:
+    en: Apply
+    es: Aplicar
+    fr: Appliquer
+  cancelLabel:
+    en: Reset
+    es: Restablecer
+    fr: Réinitialiser
+behavior:
+  notificationModes: []
+  audio: { errorBell: false, successChime: false }
+  voiceHelp: false
+  autoFocus: false
+  confirmBeforeCancel: false
+sure_ui: [tree-table, num, form, buttons]
+cssClasses:
+  form: sure-tree-table
+  table: sure-tree-table
+  header: sure-tree-table__header
+  row: sure-tree-table__row
+  rowGroup: sure-tree-table__row--group
+  cell: sure-tree-table__cell
+  node: sure-tree-table__node
+  toggle: sure-tree-table__toggle
+  chevron: sure-tree-table__chevron
+  label: sure-tree-table__label
+  meta: sure-tree-table__meta
+  empty: sure-tree-table__empty
+  num: sure-num
+fixture:
+  input:
+    synthetic: true
+    seed: 20261119
+    generatedAt: '2026-11-19'
+    rows:
+      - id: 1
+        parent_id: null
+        code: '1000'
+        name: 'Test Assets'
+        kind: group
+        balance: 120.00
+        depth: 0
+      - id: 2
+        parent_id: 1
+        code: '1100'
+        name: 'Test Cash'
+        kind: account
+        balance: 80.00
+        depth: 1
+      - id: 3
+        parent_id: 1
+        code: '1200'
+        name: 'Test Receivables'
+        kind: account
+        balance: 40.00
+        depth: 1
+  expect:
+    html_contains: ['Test Assets', 'Test Cash', 'Test Receivables', '1000', '1100']
+    row_count: 3
+    root_count: 1
+    classes_required: ['sure-tree-table', 'sure-tree-table__node', 'sure-tree-table__toggle', 'sure-num']
+example:
+  usage: Render a hierarchical chart of accounts with expandable groups and tabular numeric balances.

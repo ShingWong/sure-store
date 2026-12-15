@@ -35,16 +35,40 @@ domain logic, schema semantics, and configuration — not here.
 1. Check existing components in this directory and in sure-factor's built-in
    catalog — extend before adding.
 2. New component = YAML here + fixture golden in `fixtures/` + a row in the
-   verification suite's `EXPECTED` list.
+   verification suite's `EXPECTED` list + a generated demo in `demos/` when the
+   coverage matrix references it.
 3. Re-run the consuming product's generator; commit generated output in the
    product repo, never drift from it by hand.
+4. Run `node verification/run-components.mjs --update` to regenerate the golden
+   (review the diff) and `node verification/coverage.mjs --write` for the
+   matrix.
+
+## Generic catalog components (sure-factor 0.8 / sure-ui 0.5)
+
+Contributed generic controls follow the same YAML + synthetic fixture + golden
++ verification-entry workflow. They are **not** document parts (no
+`family`/`data`/`print`/`guards` keys); `fixture` alone is a generic component
+fixture and `isDocumentPart()` returns false.
+
+| Entry | Purpose | sure_ui blocks |
+|---|---|---|
+| `tree-table` | Hierarchical ledger table with expandable groups, indentation and numeric cells | `tree-table`, `num`, `form`, `buttons` |
+| `split-line-editor` | Multi-line journal entry grid with live debit/credit balance gate | `table`, `form`, `buttons`, `composites`, `num` |
+| `approval-banner` | Approval decision banner with requester context and approve/reject actions | `regions`, `form`, `buttons` |
+
+Each entry's `fixture` is synthetic and its golden replay verifies row counts,
+derivable visible strings, declared class coverage and (where relevant) generic
+facts such as balanced debits/credits or tree root counts. The committed demos
+under `demos/` are generated from the entries with
+`@shing.wong/sure-factor` and exercised by `test/generic-components.test.mjs`
+plus the env-gated `verification/generic-components.browser.test.mjs`.
 
 ## Document parts (the sure-document catalog)
 
-The first five entries of the `sure-document` catalog (`docs/catalog.md` §6)
-live here. Each is a sure-factor `CatalogComponent` with the 0.6 document-part
-extension (`family`, `data`, `print`, `guards`, `fixture`) plus the two template
-blocks sure-factor's generator still requires (`form`, `buttons`):
+The five `sure-document` catalog parts (`docs/catalog.md` §6) also live here.
+Each is a sure-factor `CatalogComponent` with the 0.6 document-part extension
+(`family`, `data`, `print`, `guards`, `fixture`) plus the two template blocks
+sure-factor's generator still requires (`form`, `buttons`):
 
 | Entry | Family | Shape | Guards check |
 |---|---|---|---|
@@ -76,10 +100,11 @@ node verification/run-components.mjs --update   # regenerate goldens (review the
 
 runs under plain node with no installed dependency, because the gate job
 installs nothing. Its validation rules are a transcription of the published
-`@shing.wong/sure-factor@0.6.2` shapes and `@shing.wong/sure-ui@0.3.7` block
+`@shing.wong/sure-factor@0.8.0` shapes and `@shing.wong/sure-ui@0.5.0` block
 list, pinned by `test/components.test.mjs`. Drift in an entry, a guard that
-names an undeclared projection, a missing template block, or a non-synthetic
-fixture fails the gate loudly.
+names an undeclared projection, a missing template block, an undeclared class,
+a broken generic fixture expectation, or a non-synthetic fixture fails the gate
+loudly.
 
 ## Phase D coverage matrix
 
