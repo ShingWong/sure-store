@@ -19,6 +19,11 @@ import type { EngineMap, TypeAxis } from "./render.ts";
  * both working and keeps the published layout honest.
  */
 function contractFile(): string {
+  // Packaged single-file hosts (e.g. Node SEA) bundle the contract as an
+  // extracted asset and point here explicitly; normal installs fall back to
+  // walking up from the module directory.
+  const override = process.env.SURE_STORE_CONTRACTS;
+  if (override && existsSync(override)) return override;
   let dir = dirname(fileURLToPath(import.meta.url));
   for (let i = 0; i < 6; i++) {
     const candidate = join(dir, "contracts", "engines.json");
